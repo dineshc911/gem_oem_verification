@@ -1,5 +1,17 @@
 {
-  "functions": {
-    "backend/app/main.py": { "maxDuration": 300, "includeFiles": "{frontend/dist/**,backend/config/**,backend/demo_cases/**,backend/company_database/**}" }
-  }
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "fastapi"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": {
+        "service": "app"
+      }
+    }
+  ]
 }

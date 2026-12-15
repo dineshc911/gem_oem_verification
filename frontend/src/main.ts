@@ -41,7 +41,7 @@ let shown = 0, target = 0;
 /* ---------- config ---------- */
 async function loadConfig(): Promise<void> {
   try { cfg = await api.getConfig(); }
-  catch { return; }
+  catch { const fe = $('#formErr'); fe.textContent = 'The backend is not reachable. Start it (python -m backend.app on port 8000) and reload this page.'; fe.classList.add('show'); return; }
   itemIndex = {}; prefixIndex = [];
   cfg.sections.forEach(s => s.items.forEach(it => {
     (it.fields || []).forEach(f => { itemIndex[f] = [s.id, it.id]; });
