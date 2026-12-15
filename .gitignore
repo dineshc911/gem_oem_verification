@@ -16,4 +16,4 @@ backend/data/logs/*
 .claude/
 
 node_modules/
-frontend/dist/
+# frontend/dist is committed on purpose: Vercel does not build the page, the backend serves the built files

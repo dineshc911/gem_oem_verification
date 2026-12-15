@@ -72,6 +72,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if (ui.DIST / "assets").is_dir():  # JS/CSS of the built frontend (index.html is served by the /ui route)
         app.mount("/ui/assets", StaticFiles(directory=ui.DIST / "assets"), name="ui-assets")
 
+    from fastapi.responses import RedirectResponse
+
+    @app.get("/", include_in_schema=False)
+    def home():  # the site's front page is the verification UI
+        return RedirectResponse("/ui")
+
     if mcp_app:
         app.mount("/", mcp_app)  # after the API routers, so /api/* wins; serves /mcp
 
