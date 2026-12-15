@@ -1,0 +1,14 @@
+services:
+  backend:   # API (research runs on the Claude API: set ANTHROPIC_API_KEY in ./.env)
+    build: .
+    env_file: [./.env]
+    environment:
+      ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+    volumes: ["./data:/data"]   # includes data/logs/token_usage.xlsx
+    ports: ["8000:8000"]
+  frontend:  # UI; the browser calls the backend at VITE_API_BASE
+    build:
+      context: ../frontend
+      args: { VITE_API_BASE: "http://localhost:8000" }
+    depends_on: [backend]
+    ports: ["5173:80"]

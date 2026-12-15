@@ -1,0 +1,30 @@
+{
+  "note": "Company-information page addresses built from a CIN. Placeholders: {CIN}, {name} (lower-case slug), {NAME_UPPER} (upper-case slug), {name_enc} (URL-encoded name). Generic templates only: no company data here. 'gate' pages are read without a model before the agents run; 'known_pages' are given to the registry and ownership agents to web_fetch directly. Patterns marked assumed have not been checked against the live site. 'listed_pages' are for listed companies (CIN starts with L): the agent first finds the NSE symbol, then replaces {SYMBOL}; the patterns are assumed, not checked, so a page that does not show the company is skipped.",
+  "gate": {
+    "zaubacorp.com": "https://www.zaubacorp.com/{NAME_UPPER}-{CIN}",
+    "tofler.in": "https://www.tofler.in/{name}/company/{CIN}",
+    "credhive.in": "https://www.credhive.in/ind/corporate/{CIN}/{name_enc}/overview",
+    "instafinancials.com": "https://www.instafinancials.com/company/{name}/{CIN}"
+  },
+  "known_pages": {
+    "gleif (API, free)": "https://api.gleif.org/api/v1/lei-records?filter[entity.registeredAs]={CIN}",
+    "tofler.in": "https://www.tofler.in/{name}/company/{CIN}",
+    "tofler.in/directors": "https://www.tofler.in/{name}/company/{CIN}/directors",
+    "zaubacorp.com": "https://www.zaubacorp.com/{NAME_UPPER}-{CIN}",
+    "instafinancials.com": "https://www.instafinancials.com/company/{name}/{CIN}",
+    "qorpiq.com": "https://www.qorpiq.com/company/{CIN}"
+  },
+  "assumed": [
+    "tofler.in/directors",
+    "qorpiq.com",
+    "listed_pages (all)"
+  ],
+  "listed_pages": {
+    "screener.in (shareholding)": "https://www.screener.in/company/{SYMBOL}/consolidated/#shareholding",
+    "trendlyne.com (shareholding)": "https://trendlyne.com/equity/share-holding/{SYMBOL}/",
+    "upstox.com": "https://upstox.com/stocks/{name}-share-price/",
+    "marketsmojo.com": "https://www.marketsmojo.com/stocks-search?q={SYMBOL}",
+    "nse corporate filings (exchange, GOVERNMENT class)": "https://www.nseindia.com/get-quotes/equity?symbol={SYMBOL}",
+    "bse corporate filings (exchange, GOVERNMENT class)": "https://www.bseindia.com/stock-share-price/{name}/{SYMBOL}/"
+  }
+}

@@ -228,5 +228,271 @@
       "missing_evidence_behavior": "UNRESOLVED",
       "failure_severity": "HIGH"
     }
-  ]
+  ],
+  "oem_scoring": {
+    "note": "28-test OEM scorecard (config/test_list.json). Recommendation only: the officer decides; status stays PENDING_HUMAN_REVIEW. Weights and thresholds are proposals, not approved.",
+    "evidence_multipliers": {
+      "GOVERNMENT": 1.0,
+      "PUBLIC_AGREE": 1.0,
+      "SOCIAL": 1.0,
+      "PUBLIC_SINGLE": 0.5,
+      "DECLARATION": 0.5,
+      "NOT_APPLICABLE": 1.0,
+      "UNRESOLVED": 0.0,
+      "TRIGGERED": 0.0,
+      "DECODED": 1.0
+    },
+    "evidence_labels": {
+      "GOVERNMENT": "Government record",
+      "PUBLIC_AGREE": "Two or more public sources agree",
+      "SOCIAL": "Social / news (1 source enough)",
+      "PUBLIC_SINGLE": "One public source",
+      "DECLARATION": "Seller declaration only",
+      "NOT_APPLICABLE": "Not applicable",
+      "UNRESOLVED": "Unresolved",
+      "TRIGGERED": "Triggered (land-border link proved)",
+      "DECODED": "Decoded offline from the identifier"
+    },
+    "min_agreeing_public_domains": 2,
+    "verdict": {
+      "reject_below": 50,
+      "hold_max": 90,
+      "selected_above": 90,
+      "hold_on_adverse_news": true,
+      "dpiit_waives_hard_flags": true,
+      "dpiit_note": "A valid DPIIT Competent Authority registration waives the hard-flag rejection (the officer still reviews: the result is Hold, never Selected). A Press Note 3 approval does NOT count."
+    },
+    "land_border": {
+      "countries": [
+        "china",
+        "pakistan",
+        "bangladesh",
+        "nepal",
+        "bhutan",
+        "myanmar",
+        "afghanistan"
+      ],
+      "aliases": {
+        "hong kong": "china",
+        "hongkong": "china",
+        "hksar": "china",
+        "hong kong sar": "china",
+        "hong kong sar china": "china",
+        "macau": "china",
+        "macao": "china",
+        "prc": "china",
+        "peoples republic of china": "china",
+        "republic of china mainland": "china",
+        "mainland china": "china",
+        "burma": "myanmar",
+        "islamic republic of pakistan": "pakistan",
+        "peoples republic of bangladesh": "bangladesh",
+        "chinese": "china",
+        "pakistani": "pakistan",
+        "bangladeshi": "bangladesh",
+        "nepali": "nepal",
+        "nepalese": "nepal",
+        "bhutanese": "bhutan",
+        "burmese": "myanmar",
+        "myanmarese": "myanmar",
+        "afghan": "afghanistan",
+        "afghani": "afghanistan",
+        "indian": "india"
+      },
+      "iso2": {
+        "CN": "china",
+        "HK": "china",
+        "MO": "china",
+        "PK": "pakistan",
+        "BD": "bangladesh",
+        "NP": "nepal",
+        "BT": "bhutan",
+        "MM": "myanmar",
+        "AF": "afghanistan",
+        "IN": "india"
+      },
+      "not_land_border_note": "Taiwan is not a land-border country."
+    },
+    "ownership_threshold_pct": 25,
+    "generic_name_words": [
+      "india",
+      "private",
+      "limited",
+      "pvt",
+      "ltd",
+      "technologies",
+      "technology",
+      "products",
+      "industries",
+      "industry",
+      "electronics",
+      "the",
+      "and",
+      "company",
+      "co",
+      "corporation",
+      "corp",
+      "llp",
+      "systems",
+      "solutions",
+      "enterprises"
+    ],
+    "status_bad_words": [
+      "struck off",
+      "strike off",
+      "striking off",
+      "strike-off",
+      "liquidation",
+      "dissolved",
+      "dormant",
+      "cirp",
+      "insolvency",
+      "insolvent",
+      "winding up",
+      "wound up",
+      "amalgamated",
+      "under process of striking",
+      "inactive"
+    ],
+    "gst_bad_words": [
+      "cancelled",
+      "canceled",
+      "suspended"
+    ],
+    "adverse_news_keywords": [
+      "enforcement directorate",
+      "ed raid",
+      "sfio",
+      "cbi",
+      "sebi order",
+      "fraud",
+      "money laundering",
+      "court case",
+      "income-tax raid",
+      "income tax raid",
+      "arrest",
+      "scam",
+      "penalty",
+      "show cause",
+      "fir "
+    ],
+    "none_tokens": [
+      "none",
+      "no holding company",
+      "no parent",
+      "no holding",
+      "not applicable",
+      "nil"
+    ],
+    "b2b_keywords": [
+      "contract manufactur",
+      "electronic manufacturing services",
+      "electronics manufacturing services",
+      "job work",
+      "original design manufactur",
+      "white label",
+      "white-label",
+      "private label manuf"
+    ],
+    "manufacturing_nic_divisions": [
+      15,
+      16,
+      17,
+      18,
+      19,
+      20,
+      21,
+      22,
+      23,
+      24,
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32,
+      33,
+      34,
+      35,
+      36,
+      37
+    ],
+    "trading_nic_divisions": [
+      50,
+      51,
+      52
+    ],
+    "new_company_days": 365,
+    "figure_tolerance_pts": 0.5,
+    "shareholding_categories": {
+      "promoters": {
+        "aliases": [
+          "promoters",
+          "promoter",
+          "promoter group",
+          "promoters and promoter group",
+          "promoter and promoter group"
+        ],
+        "country": "promoters"
+      },
+      "fii_fpi": {
+        "aliases": [
+          "fii fpi",
+          "fii",
+          "fiis",
+          "fpi",
+          "fpis",
+          "foreign institutional investors",
+          "foreign portfolio investors",
+          "foreign institutions"
+        ],
+        "country": "foreign_unknown"
+      },
+      "mutual_funds": {
+        "aliases": [
+          "mutual funds",
+          "mutual fund",
+          "mf",
+          "mfs"
+        ],
+        "country": "india"
+      },
+      "other_dii": {
+        "aliases": [
+          "other dii",
+          "dii",
+          "diis",
+          "domestic institutional investors",
+          "other domestic institutions",
+          "insurance companies",
+          "banks"
+        ],
+        "country": "india"
+      },
+      "retail_and_others": {
+        "aliases": [
+          "retail and others",
+          "retail",
+          "public",
+          "others",
+          "non institutions",
+          "resident individuals",
+          "retail investors"
+        ],
+        "country": "india"
+      }
+    },
+    "inference_words": [
+      "infer",
+      "name suggests",
+      "appears to be",
+      "likely",
+      "educated",
+      "university",
+      "alumni",
+      "surname"
+    ]
+  }
 }

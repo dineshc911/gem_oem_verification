@@ -60,6 +60,39 @@ def _citation_text(it: dict) -> str:
     return "\n".join(x for x in lines if x is not None)
 
 
+VERIFICATION_HEADS = ["Section", "Field", "What is checked", "Points", "Value", "Citation 1", "Citation 2", "Notes", "Status", "Score"]
+
+
+def _cite_cell(c: dict | None) -> str | None:
+    if not c:
+        return None
+    return safe(f"{c.get('site')}" + (f" — {c['url']}" if c.get("url") else " (registry record, no page)") + (f"\n{c['value']}" if c.get("value") else ""))
+
+
+def fill_verification_sheet(wb, profile: dict):
+    """One row per check: the deterministic status (Verified (2 sites), Single site, Conflict, ...), the first two cited sites and
+    points x status weight. Rows not in the verify set show their older status word."""
+    vs = wb.create_sheet("Verification", wb.sheetnames.index("Profile Table") + 1)
+    vs.append(VERIFICATION_HEADS)
+    for c in vs[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), NAVY
+    for sec in profile["sections"]:
+        for it in sec["items"]:
+            cites = (it.get("citations") or [])[:2]
+            vs.append([sec["title"], it.get("label"), it.get("check"), it.get("weight"), safe(it.get("value")),
+                       _cite_cell(cites[0] if cites else None), _cite_cell(cites[1] if len(cites) > 1 else None),
+                       safe(it.get("notes")), it.get("verify_status") or str(it.get("status") or "").replace("_", " "), it.get("earned")])
+            vs.cell(vs.max_row, 9).fill = PatternFill("solid", fgColor=STATUS_FILL.get(str(it.get("status")), "ECEFF1"))
+            for col, c in ((6, cites[0] if cites else None), (7, cites[1] if len(cites) > 1 else None)):
+                if c and c.get("url"):
+                    vs.cell(vs.max_row, col).hyperlink, vs.cell(vs.max_row, col).font = c["url"], LINK
+    for m in profile.get("manual_checks") or []:
+        vs.append(["Manual checks", m.get("label"), None, None, None, None, None, safe(m.get("route")), "Not found", 0])
+    for i, w in enumerate([24, 28, 36, 8, 40, 45, 45, 60, 26, 8], 1):
+        vs.column_dimensions[vs.cell(1, i).column_letter].width = w
+    return vs
+
+
 def fill_profile_table(wb, profile: dict) -> None:
     """The table the verification page shows (Government records, ... sections), as an Excel sheet with the same seven columns, plus a
     'Citations' sheet that lists every cited website with a clickable link. Citations are the ones the scorer used: distinct websites,
@@ -82,7 +115,7 @@ def fill_profile_table(wb, profile: dict) -> None:
         for c in ws[ws.max_row]:
             c.font, c.fill = Font(bold=True), SECTION_FILL
         for n, it in enumerate(items, 1):
-            ws.append([n, it.get("label"), it.get("check"), safe(_citation_text(it)), _verdict(it), safe("\n".join(x for x in (it.get("notes"), it.get("score_reason")) if x)), f"{it.get('earned')} / {it.get('weight')}"])
+            ws.append([n, it.get("label"), it.get("check"), safe(_citation_text(it)), _verdict(it), safe(it.get("notes") or ""), f"{it.get('earned')} / {it.get('weight')}"])
             ws.cell(ws.max_row, 5).fill = PatternFill("solid", fgColor=STATUS_FILL.get(str(it.get("status")), "ECEFF1"))
             ws.cell(ws.max_row, 2).font = Font(bold=True)
             for j, c in enumerate((it.get("citations") or [])[:MAX_SOURCES], 1):
@@ -97,7 +130,8 @@ def fill_profile_table(wb, profile: dict) -> None:
         ws.column_dimensions[ws.cell(1, i).column_letter].width = w
     for i, w in enumerate([24, 28, 5, 26, 70, 60, 18], 1):
         cs.column_dimensions[cs.cell(1, i).column_letter].width = w
-    for sheet in (ws, cs):
+    vs = fill_verification_sheet(wb, profile)
+    for sheet in (ws, cs, vs):
         sheet.freeze_panes = "A2"
         for row in sheet.iter_rows(min_row=2):
             for c in row:

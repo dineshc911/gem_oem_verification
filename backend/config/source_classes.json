@@ -1,0 +1,68 @@
+{
+  "note": "Domain -> source class. GOVERNMENT: one source is enough. PUBLIC: needs two independent registrable domains that agree. Unknown domains are PUBLIC. A suffix match counts (a.b.example.com matches example.com). The GST portal is GOVERNMENT only when reached through a configured GST API (provider 'gst_api'); it is never scraped, so the web domain is not listed here. The MCA portal is not used anywhere (login + CAPTCHA + paid).",
+  "default_class": "PUBLIC",
+  "government_domains": [
+    "api.gleif.org",
+    "search.gleif.org",
+    "gleif.org",
+    "ibbi.gov.in",
+    "dpiit.gov.in",
+    "nseindia.com",
+    "nsearchives.nseindia.com",
+    "bseindia.com",
+    "sebi.gov.in",
+    "enforcementdirectorate.gov.in",
+    "indiankanoon.org",
+    "e-services.cr.gov.hk",
+    "icris.cr.gov.hk",
+    "bizfile.gov.sg",
+    "acra.gov.sg",
+    "gsxt.gov.cn"
+  ],
+  "public_domains": [
+    "tofler.in",
+    "zaubacorp.com",
+    "instafinancials.com",
+    "qorpiq.com",
+    "thecompanycheck.com",
+    "registerkaro.in",
+    "knowyourgst.com",
+    "piceapp.com",
+    "my.gstzen.in",
+    "credlix.com",
+    "credhive.in",
+    "indiamart.com",
+    "tradeindia.com",
+    "amazon.in",
+    "flipkart.com",
+    "linkedin.com",
+    "economictimes.indiatimes.com",
+    "business-standard.com",
+    "livemint.com",
+    "news.google.com"
+  ],
+  "provider_classes": {
+    "gleif": "GOVERNMENT",
+    "gst_api": "GOVERNMENT",
+    "foreign_registry": "GOVERNMENT",
+    "probe42": "PUBLIC",
+    "rdap": "PUBLIC",
+    "registry_pages": "PUBLIC",
+    "identifier_check": "OFFLINE"
+  },
+  "seller_declaration_source_types": [
+    "seller_declaration",
+    "declaration"
+  ],
+  "registry_aggregators": [
+    "tofler.in",
+    "zaubacorp.com",
+    "instafinancials.com",
+    "qorpiq.com",
+    "thecompanycheck.com",
+    "registerkaro.in",
+    "credhive.in",
+    "credlix.com",
+    "piceapp.com"
+  ]
+}

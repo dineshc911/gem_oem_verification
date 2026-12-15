@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Response
 from fastapi.responses import FileResponse
 
 from ..config import ROOT
-from ..dependencies import Container, container
+from ..dependencies import Container, api_key, container
 from ..schemas.application import ApplicationCreate, ApplicationForm
 from ..services import report_service
 from ..utils.exceptions import AppError, NotFound
@@ -47,12 +47,14 @@ def demo_cases():
 
 
 @router.post("/demo/cases/{case_id}/run", status_code=202)
-async def run_demo(case_id: str, wait: bool = False, response: Response = None, c: Container = Depends(container)):
+async def run_demo(case_id: str, wait: bool = False, response: Response = None, c: Container = Depends(container), key: str = Depends(api_key)):
     p = DEMO / case_id
     if not case_id.startswith("case_") or not (p / "form.json").exists():
         raise NotFound(f"Unknown demo case {case_id}")
     form = ApplicationForm(**json.loads((p / "form.json").read_text(encoding="utf-8")))
     rec = c.apps.create(ApplicationCreate(form=form, demo_case_id=case_id))
+    if c.executor.mode_for(rec) == "LIVE":  # a live demo run spends API credit: it counts against the key's hourly run limit
+        c.quota.take(key)
     c.audit.log(rec.application_id, "demo.case.created", "system", case_id=case_id)
     status, _ = c.executor.start(rec.application_id)
     if wait:

@@ -1,0 +1,124 @@
+"""Regenerate config/test_list.json (the 28 tests) and config/test_rules.json (the Rules sheet) from docs/OEM_verification_test_list.xlsx.
+
+    uv run python scripts/import_test_list.py [--xlsx docs/OEM_verification_test_list.xlsx]
+
+mca.gov.in is never used (login + CAPTCHA + paid): every mca.gov.in site line is dropped from where_to_check and the MCA wording in the
+other columns is rewritten to the sources that are used. Nothing here names a company.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+import openpyxl
+
+ROOT = Path(__file__).resolve().parents[1]
+SOCIAL_SECTION = "Social media and news"
+HEADS = ["no", "section", "test", "marks", "critical", "what_to_check", "where_to_check", "pass_when", "hard_flag_when", "unresolved_when",
+         "agent_steps", "search_queries", "pitfalls"]
+
+# ordered, case-sensitive rewrites of the MCA wording (longest phrases first)
+REWRITES = [
+    (r"MCA principal business activity \(NIC code\)", "NIC code from the CIN and company-data pages"),
+    (r"MCA principal business activity", "NIC code from the CIN and company-data pages"),
+    (r"GLEIF or MCA", "GLEIF"),
+    (r"MCA or GLEIF", "GLEIF"),
+    (r"\(MCA/GLEIF\)", "(GLEIF)"),
+    (r"\(MCA or two company-data sites\)", "(two company-data sites)"),
+    (r"MCA or two company-data sites", "two company-data sites"),
+    (r"official \(MCA/GLEIF\) or two independent company-data pages", "official (GLEIF) or two independent company-data pages"),
+    (r"one official \(MCA/GLEIF\)", "one official (GLEIF)"),
+    (r"MCA/GLEIF", "GLEIF"),
+    (r"MCA or two company-data", "two company-data"),
+    (r"MCA, MGT-7, ", ""),
+    (r"MGT-7, listed", "listed"),
+    (r"annual report 'holding company' note, MGT-7", "annual report 'holding company' note"),
+    (r"MGT-7, listed shareholding pattern \(BSE/NSE\), annual report", "listed shareholding pattern (BSE/NSE), annual report"),
+    (r"Sources: GLEIF", "Sources: GLEIF"),
+    (r"Get shareholders holding 5% or more: MGT-7, ", "Get shareholders holding 5% or more: "),
+    (r"MGT-7 filing", "annual report"),
+    (r"BEN-2 filing / register of significant beneficial owners \(MCA, annual report\)", "BEN-2 / register of significant beneficial owners (seller upload, annual report)"),
+    (r"Look for BEN-2 filing", "Look for the BEN-2 copy"),
+    (r"the current MCA status", "the current company status"),
+    (r"Find the current MCA status", "Find the current company status"),
+    (r"prefer MCA/GLEIF", "prefer GLEIF"),
+    (r"on GLEIF or MCA", "on GLEIF"),
+    (r"resolves to this company on GLEIF or MCA", "resolves to this company on GLEIF"),
+    (r"MCA\b", "the company registry"),
+]
+
+
+def clean_text(s: str | None) -> str:
+    t = (s or "").strip()
+    for pat, rep in REWRITES:
+        t = re.sub(pat, rep, t)
+    t = re.sub(r"\b(?:from|on|at) the company registry or ", "from ", t)
+    t = re.sub(r"\s*,\s*,", ",", t)
+    return re.sub(r"[ \t]{2,}", " ", t).strip()
+
+
+def clean_sites(s: str | None) -> list[str]:
+    out = []
+    for line in (s or "").splitlines():
+        line = line.strip()
+        if not line or "mca.gov.in" in line.lower():
+            continue
+        out.append(line)
+    return out
+
+
+def build(xlsx: Path) -> tuple[list[dict], dict]:
+    wb = openpyxl.load_workbook(xlsx, data_only=False)
+    ws = wb["Test list"]
+    tests = []
+    for row in ws.iter_rows(min_row=2, values_only=True):
+        if not isinstance(row[0], int):
+            continue  # the Total row
+        r = dict(zip(HEADS, row, strict=False))
+        queries = [q.strip() for q in str(r["search_queries"] or "").splitlines() if q.strip() and q.strip() != "-"]
+        tests.append({
+            "no": r["no"], "id": f"t{r['no']:02d}", "section": r["section"], "test": r["test"], "marks": int(r["marks"]),
+            "critical": str(r["critical"]).strip().lower() == "yes",
+            "what_to_check": clean_text(r["what_to_check"]), "where_to_check": clean_sites(r["where_to_check"]),
+            "pass_when": clean_text(r["pass_when"]), "hard_flag_when": clean_text(r["hard_flag_when"]),
+            "unresolved_when": clean_text(r["unresolved_when"]), "agent_steps": clean_text(r["agent_steps"]),
+            "search_queries": queries, "pitfalls": clean_text(r["pitfalls"]) if r["pitfalls"] != "-" else "",
+            "social": r["section"] == SOCIAL_SECTION})
+    rules_ws = wb["Rules"]
+    cells = {str(a): b for a, b in rules_ws.iter_rows(min_row=1, values_only=True) if a}
+    prompt = clean_text(cells.get("Agent system prompt"))
+    sections: dict[str, int] = {}
+    for t in tests:
+        sections[t["section"]] = sections.get(t["section"], 0) + t["marks"]
+    rules = {"source": xlsx.name, "section_marks": sections, "total_marks": sum(sections.values()),
+             "land_border_countries": cells.get("Land-border countries"), "basis": cells.get("Basis"),
+             "agent_system_prompt": prompt,
+             "note": "Generated by scripts/import_test_list.py from the Rules sheet. The evidence multipliers and verdict thresholds that the code "
+                     "uses live in config/business_rules.json (oem_scoring) and config/source_classes.json."}
+    return tests, rules
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--xlsx", default=str(ROOT / "docs" / "OEM_verification_test_list.xlsx"))
+    a = ap.parse_args()
+    tests, rules = build(Path(a.xlsx))
+    for t in tests:
+        blob = json.dumps(t).lower()
+        if "mca.gov.in" in blob:
+            print(f"ERROR: test {t['no']} still mentions mca.gov.in", file=sys.stderr)
+            return 1
+    (ROOT / "config" / "test_list.json").write_text(json.dumps(tests, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (ROOT / "config" / "test_rules.json").write_text(json.dumps(rules, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"wrote {len(tests)} tests; marks by section: {rules['section_marks']}; total {rules['total_marks']}")
+    left = [(t["no"], m) for t in tests for m in re.findall(r"[^.\n]*\bMCA\b[^.\n]*", json.dumps(t))]
+    if left:
+        print("remaining 'MCA' mentions to review:", *left, sep="\n  ")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

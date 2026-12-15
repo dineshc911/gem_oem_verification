@@ -3,13 +3,13 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import StreamingResponse
 
-from ..dependencies import Container, container
+from ..dependencies import Container, container, spend
 from ..utils.exceptions import NotFound
 
 router = APIRouter(prefix="/api/v1/applications", tags=["verification"])
 
 
-@router.post("/{application_id}/verify", status_code=202)
+@router.post("/{application_id}/verify", status_code=202, dependencies=[Depends(spend)])
 async def start_verification(application_id: str, response: Response, idempotency_key: str | None = Header(default=None),
                        c: Container = Depends(container)):
     status, created = c.executor.start(application_id, idempotency_key)

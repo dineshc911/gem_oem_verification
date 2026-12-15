@@ -37,6 +37,7 @@ class ExecutionManager:
                  hub: EventHub, audit: Audit):
         self.cfg, self.s, self.apps, self.results, self.hub, self.audit = settings, storage, apps, results, hub, audit
         self._tasks: dict[str, asyncio.Task] = {}
+        self.fresh: set[str] = set()  # application ids whose next run bypasses the Claude local cache and the stored findings
         self._active: dict[str, str] = {}  # application_id -> run_id (idempotency)
         self._keys: dict[str, str] = {}  # (app, idempotency key) -> run_id
         self.llm_runner = None  # set lazily in live mode
@@ -46,6 +47,8 @@ class ExecutionManager:
         """Demo cases always run in REPLAY (synthetic fixtures); never silently switched on provider failure."""
         if rec is not None and rec.demo_case_id:
             return Mode.REPLAY.value
+        if self.cfg.execution_mode == "replay_fixture":
+            return Mode.REPLAY_FIXTURE.value
         return Mode.LIVE.value if self.cfg.execution_mode == "live" else Mode.REPLAY.value
 
     def status_path(self, app_id: str, run_id: str) -> Path:
@@ -112,30 +115,37 @@ class ExecutionManager:
                  metadata={"documents": len(rec.documents)})
             checks = profile_scorecard.format_check_evidence(form, app_id, run_id)  # offline GSTIN/PAN/CIN checks, every mode
             for e in checks:
-                emit("evidence.collected", e.field_name, agent_name="government", tool_name="identifier_check", metadata=evidence_meta(e))
+                emit("evidence.collected", e.field_name, agent_name="registry", tool_name="identifier_check", metadata=evidence_meta(e))
             emit("checks.completed", f"{len(checks)} offline identifier check(s)", metadata={"count": len(checks)})
             registry: list[Evidence] = []
             if mode == "LIVE":
                 from ..agents.runner import run_research
                 # Levels 1 and 2: free public sources (search + fetch, citations) and deeper validation, done by the research agents.
-                research = await run_research(self.cfg, app_id, run_id, form, emit)
+                run_cfg = self.cfg.model_copy(update={"findings_reuse": False, "claude_local_cache": False}) if app_id in self.fresh else self.cfg
+                research = await run_research(run_cfg, app_id, run_id, form, emit)
+                u = research.get("usage", {})
+                emit("cache.report", f"Claude local cache: {u.get('local_cache_hits', 0)} hit(s) of {u.get('claude_calls', 0) + u.get('local_cache_hits', 0)} call(s); "
+                     f"fresh run: {'yes' if app_id in self.fresh else 'no'}", metadata={"local_cache_hits": u.get("local_cache_hits", 0), "fresh": app_id in self.fresh})
                 l3_client = self._level3_client()
                 if l3_client is not None:
                     # Level 3: the paid registry is used only for what levels 1-2 could not verify (always includes land-border data).
                     gaps = self._level3_gaps(app_id, run_id, form, checks + research["evidence"])
                     if gaps:
                         emit("escalation.decided", f"Level 3 (Probe42) needed for: {', '.join(gaps)}", metadata={"level": 3, "items": gaps})
-                        emit("tool.started", f"{l3_client.source_label} (level 3)", agent_name="government", tool_name="probe42")
+                        emit("tool.started", f"{l3_client.source_label} (level 3)", agent_name="registry", tool_name="probe42")
                         reg = await probe42_evidence.collect(self.cfg, form, app_id, run_id, l3_client)  # deterministic, MCA-derived, cited to Probe42
                         registry, form = reg["evidence"], reg["form"]
                         if reg["gstin_confirmed"]:  # the registry lists this GSTIN: the offline pattern check is superseded
                             checks = [c for c in checks if c.field_name != "gstin.format"]
                         for e in registry:
                             emit("evidence.collected", e.field_name, agent_name=e.agent_name, tool_name="probe42", metadata=evidence_meta(e))
-                        emit("tool.completed", f"{len(registry)} record(s) from {l3_client.source_label}", agent_name="government", tool_name="probe42")
+                        emit("tool.completed", f"{len(registry)} record(s) from {l3_client.source_label}", agent_name="registry", tool_name="probe42")
                         emit("registry.completed", f"{len(registry)} Probe42 registry record(s)", metadata={"count": len(registry), "provider": "probe42"})
                     else:
                         emit("escalation.decided", "Levels 1-2 verified every field Probe42 could supply; Level 3 not used", metadata={"level": 3, "items": []})
+            elif mode == Mode.REPLAY_FIXTURE.value:  # a recorded live run: parsing, verify and scoring only, no API and no network
+                from ..agents import fixture_replay
+                research = fixture_replay.replay_research(fixture_replay.load(self.cfg, form["applicant"].get("cin") or ""), app_id, run_id, emit)
             else:
                 research = self._replay_research(rec, app_id, run_id, emit)
             evidence: list[Evidence] = checks + registry + research["evidence"]  # free-source citations are kept next to Probe42's
@@ -143,6 +153,10 @@ class ExecutionManager:
                               {"mode": mode, "agents": research["agents"], "usage": research.get("usage", {})})
             out = verification_service.compute(application_id=app_id, run_id=run_id, form=form, evidence=evidence, tasks=[],
                                                cfg_dir=self.cfg.config_dir, mode=mode)
+            from ..utils.identifiers import decode_cin, entity_type_conflict
+            if conflict := entity_type_conflict(form["applicant"].get("name") or "", decode_cin(form["applicant"].get("cin") or "")):
+                out["profile"]["flags"].append({"item": "entity_type", "severity": "review", "message": conflict})  # recorded, the input is unchanged
+                emit("manual_review.required", conflict, agent_name="registry", execution_status="ENTITY_TYPE_CONFLICT")
             emit("evidence.aggregated", f"{len(out['evidence'])} evidence records aggregated", metadata={"count": len(out["evidence"])})
             emit("verification.completed", "Cross-verification complete")
             emit("ownership.calculated", "Ownership graph computed", metadata={"incomplete": out["ownership"]["incomplete_totals"]})
@@ -182,8 +196,7 @@ class ExecutionManager:
             self._tasks.pop(run_id, None)
 
     # Profile items Probe42 can supply. When levels 1-2 leave any of them unverified, level 3 is used.
-    LEVEL3_ITEMS = ("gst_status", "pan", "cin", "legal_name", "company_status", "incorporation", "business_activity", "registered_office",
-                    "directors", "din", "nationality", "shareholding", "land_border")
+    LEVEL3_ITEMS = ("t02", "t03", "t08", "t09", "t14", "t15", "t16", "t17", "t18", "t19", "t20", "t21", "t22")  # tests the company registry (Probe42) can supply
 
     def _level3_client(self):
         """Level-3 data source: the stored company database by default (no API call); the live API only when configured to."""
@@ -217,13 +230,14 @@ class ExecutionManager:
             if p.exists():
                 fixtures = json.loads(p.read_text(encoding="utf-8"))
         evidence, agents = [], {}
+        alias = {"government": "registry", "digital_presence": "digital"}  # demo fixtures were written with the earlier agent names
         for name in AGENTS:
             emit("agent.started", f"{name} agent (replayed from labelled synthetic fixtures)", agent_name=name,
                  metadata={"replay": True, "llm": "bypassed"})
-            mine = [f for f in fixtures if f["agent_name"] == name]
+            mine = [f for f in fixtures if alias.get(f["agent_name"], f["agent_name"]) == name]
             emit("tool.started", "replay_fixture", agent_name=name, tool_name="replay_fixture")
             for f in mine:
-                e = Evidence(application_id=app_id, verification_run_id=run_id, **f)
+                e = Evidence(application_id=app_id, verification_run_id=run_id, **{**f, "agent_name": name})
                 evidence.append(e)
                 if e.access_status.value in ("ACCESSIBLE", "SEARCH_SNIPPET_ONLY", "MANUAL_EVIDENCE"):
                     emit("evidence.collected", e.field_name, agent_name=name, metadata=evidence_meta(e))
@@ -308,6 +322,79 @@ class ExecutionManager:
                        score=out["scorecard"]["overall_confidence"])
         self.hub.emit(app_id, run_id, "scoring.completed", f"Recalculated (revision {rev + 1})", metadata=out["scorecard"]["metrics"])
         return {"revision": rev + 1, "recommendation": r, "scorecard": out["scorecard"], "open_tasks": len(open_tasks)}
+
+    LEVEL2_MIN_SCORE = 80.0  # at or above this the level-1 result is accepted and no level-2 step is offered
+
+    async def level2(self, app_id: str, officer: str = "ui", emit=None) -> dict:
+        """Level 2: the stored company record for this CIN goes to the model for a row-by-row reassessment, the score is recomputed from the
+        registry evidence, and level 1 is compared with level 2. No record -> nothing is changed."""
+        from ..clients.company_database import CompanyDatabaseClient
+        from . import level2_reassess as l2
+        say = emit or (lambda *a, **k: None)
+        rec = self.apps.get(app_id)
+        if not rec.latest_run_id:
+            raise NotFound("No verification run for this application")
+        if app_id in self._active:
+            raise Conflict("Verification is still running")
+        run_id = rec.latest_run_id
+        rev = self.results.latest_revision(app_id, run_id)
+        profile = self.results.load(app_id, run_id, "profile", rev)
+        if profile.get("level2_done"):
+            raise Conflict("Level 2 analysis has already been run for this company")
+        if profile.get("score", 0) >= self.LEVEL2_MIN_SCORE:
+            raise Conflict(f"The trust score is already {self.LEVEL2_MIN_SCORE:g} or higher; level 2 is not needed")
+        form = rec.form.model_dump()
+        cin = (form["applicant"].get("cin") or "").strip().upper()
+        no_data = {"available": False, "cin": cin, "message": "We don't have sufficient data for this company with us."}
+        say("level2.lookup", f"Looking for {cin or 'the CIN'} in the company database")
+        db = CompanyDatabaseClient(self.cfg.company_db_dir)
+        if not cin or not db.configured() or db._find(cin) is None:
+            self.audit.log(app_id, "level2.no_data", officer, run_id=run_id, cin=cin)
+            say("level2.no_data", no_data["message"])
+            return no_data
+        record = await db.company_comprehensive(cin)
+        text, stats = l2.compact_record(record)
+        co = (record.get("data") if isinstance(record.get("data"), dict) else record).get("company") or {}
+        say("level2.record_found", f"Record found: {co.get('legal_name') or cin}", metadata={"name": co.get("legal_name"), "last_updated": (record.get("metadata") or {}).get("last_updated"),
+                                                                                                "sections": len(record.get("data", record)) if isinstance(record.get("data", record), dict) else 0})
+        say("level2.prepared", f"Company record prepared for the model: {stats['sent_chars'] // 1024} KB of {stats['original_chars'] // 1024} KB"
+                               + (" (long lists shortened)" if stats["shortened"] else " (complete)"), metadata=stats)
+        mode = self.results.load(app_id, run_id, "recommendation", rev).get("mode", self.mode_for(rec))
+        reg = await probe42_evidence.collect(self.cfg, form, app_id, run_id, db)
+        if not reg["evidence"]:
+            say("level2.no_data", no_data["message"])
+            return no_data
+        old = [Evidence(**e) for e in self.results.load(app_id, run_id, "evidence", rev)]
+        old = [e for e in old if e.provider_name != "probe42"]  # a repeat never doubles the registry records
+        if reg["gstin_confirmed"]:
+            old = [e for e in old if e.field_name != "gstin.format"]
+        say("level2.scoring", f"Filling the missing checks from the company record ({len(reg['evidence'])} record fields)")
+        tasks = self.s.read_json(self.s.app_dir(app_id) / "manual_tasks.json", [])
+        out = verification_service.compute(application_id=app_id, run_id=run_id, form=reg["form"], evidence=old + reg["evidence"], tasks=tasks,
+                                           cfg_dir=self.cfg.config_dir, mode=mode)
+        out["profile"], filled = l2.merge_gaps(profile, out["profile"])  # level 2 only fills what level 1 was missing
+        reassessed, summary, err = 0, "", ""
+        if mode == "LIVE":
+            say("level2.reassessing", "The model is reading the full company record to explain what it adds to the missing checks")
+            try:
+                obj = await l2.reassess(self.cfg, app_id, run_id, text, profile)
+                reassessed = l2.apply_reassessment(out["profile"], obj)
+                summary = str(obj.get("summary") or "")[:700]
+                say("level2.reassessed", f"{reassessed} check(s) reassessed", metadata={"count": reassessed})
+            except Exception as exc:  # noqa: BLE001 - the recomputed score stands; only the model's comments are missing
+                err = f"{type(exc).__name__}"
+                log.warning("level 2 reassessment failed: %s", err)
+                say("level2.reassess_failed", f"The model reassessment failed ({err}); the score was still recomputed from the record", execution_status="FAILED")
+        else:
+            say("level2.reassessing", "Replay mode: the model step is skipped")
+        await self._explain(app_id, run_id, out, mode)
+        comparison = l2.compare(profile, out["profile"], rev, rev + 1, filled)
+        out["profile"].update(level2_done=True, level2={**comparison, "summary": summary, "reassessed": reassessed, "reassess_error": err, "record": stats,
+                                                          "model": self.cfg.claude_research_model if mode == "LIVE" else None})
+        self._persist(app_id, run_id, rev + 1, out, mode)
+        self.audit.log(app_id, "level2.completed", officer, run_id=run_id, revision=rev + 1, cin=cin, score_before=profile.get("score"), score_after=out["profile"]["score"])
+        say("level2.compared", f"Score {profile.get('score')} → {out['profile']['score']}", metadata={"before": profile.get("score"), "after": out["profile"]["score"]})
+        return {"available": True, "cin": cin, "revision": rev + 1, "score_before": profile.get("score"), "score_after": out["profile"]["score"]}
 
     def add_manual_evidence(self, app_id: str, evidence: Evidence) -> None:
         """Stage manual evidence; recalculate() folds it into a NEW revision (earlier revisions stay untouched)."""

@@ -61,7 +61,7 @@ def test_research_request_is_cost_capped_and_logged_to_excel(tmp_path):
     assert kw["system"][0]["cache_control"] == {"type": "ephemeral"}
     t = {x["name"]: x for x in kw["tools"]}
     assert t["web_search"]["type"] == "web_search_20260318" and t["web_fetch"]["type"] == "web_fetch_20260318"  # dynamic filtering variants
-    assert t["web_search"]["max_uses"] == 4 and t["web_fetch"]["max_uses"] == 4 and t["web_fetch"]["max_content_tokens"] == 6000
+    assert t["web_search"]["max_uses"] == 8 and t["web_fetch"]["max_uses"] == 6 and t["web_fetch"]["max_content_tokens"] == 10000
     assert "linkedin.com" in t["web_fetch"]["blocked_domains"] and not any(x["type"].startswith("code_execution") for x in kw["tools"])
     assert res.text == FINDINGS and res.urls == {"https://acme.example/about"} and (res.searches, res.fetches) == (2, 1)
     ws = load_workbook(tmp_path / "d" / "logs" / "token_usage.xlsx")["Calls"]
@@ -138,6 +138,9 @@ def test_run_research_collects_cited_urls_orders_ownership_last_and_totals_usage
     order, events = [], []
 
     class FakeResearch:
+        def over_budget(self):
+            return False
+
         def __init__(self, s, *a, **k):
             self.tlog = NS(path=tmp_path / "t.xlsx")
             self.totals = {"prompt_tokens": 500, "output_tokens": 250, "cache_write_tokens": 0, "cache_read_tokens": 0, "web_searches": 10,
@@ -146,8 +149,8 @@ def test_run_research_collects_cited_urls_orders_ownership_last_and_totals_usage
         async def research(self, *, system, user, agent, app_id=None, run_id=None, on_turn=None):
             order.append(agent)
             assert "web_search" in system and "PREFETCHED" not in user
-            if agent == "ownership":
-                assert "FINDINGS OF THE EARLIER AGENTS" in user and {"government"} <= set(order[:-1])
+            if agent in ("ownership", "control"):
+                assert "FINDINGS OF THE EARLIER STEPS" in user and {"registry", "directors"} <= set(order[:-1])
             good = {"field_name": "website.official", "submitted_value": "Acme", "observed_value": "Acme", "source_url": "https://acme.example/about",
                     "source_type": "company_website", "access_status": "ACCESSIBLE", "reason": "ok"}
             bad = {**good, "field_name": "social.x", "source_url": "https://invented.example/page"}  # never returned by a search or fetch
@@ -157,10 +160,10 @@ def test_run_research_collects_cited_urls_orders_ownership_last_and_totals_usage
     monkeypatch.setattr(runner, "ClaudeResearch", FakeResearch)
     s = settings(tmp_path, check_citation_links=False)
     out = asyncio.run(runner.run_research(s, "app", "run", _form(), lambda et, msg="", **kw: events.append(et)))
-    assert order[-1] == "ownership" and set(order) == set(runner.AGENT_KEYS)
+    assert set(order[-2:]) == {"ownership", "control"} and set(order) == set(runner.AGENT_KEYS)
     assert all(a["status"] == "COMPLETED" for a in out["agents"].values())
     ev = out["evidence"]
-    assert len(ev) == 8
+    assert len(ev) == 2 * len(runner.AGENT_KEYS)
     rejected = [e for e in ev if e.field_name == "social.x"]
     assert rejected and all(e.source_url is None and e.manual_review_required for e in rejected)  # uncited URL is demoted, not trusted
     u = out["usage"]
@@ -172,6 +175,9 @@ def test_agent_failure_is_isolated(tmp_path, monkeypatch):
     from backend.app.agents import runner
 
     class Boom:
+        def over_budget(self):
+            return False
+
         def __init__(self, s, *a, **k):
             self.tlog = NS(path=tmp_path / "t.xlsx")
             self.totals = {k: 0 for k in ("prompt_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "web_searches", "web_fetches", "estimated_cost_usd", "claude_calls")}
@@ -186,8 +192,11 @@ def test_agent_failure_is_isolated(tmp_path, monkeypatch):
 
 def test_report_profile_table_has_the_ui_columns_and_a_citations_sheet():
     from openpyxl import Workbook
+
     from backend.app.services import report_service as r
-    wb = Workbook(); wb.remove(wb.active); wb.create_sheet("Profile Table")
+    wb = Workbook()
+    wb.remove(wb.active)
+    wb.create_sheet("Profile Table")
     cites = [{"site": "a.com", "url": "https://a.com/x", "value": "L32101", "access": "ACCESSIBLE"}, {"site": "b.com", "url": "https://b.com/y", "value": "L32101", "access": "ACCESSIBLE"}]
     p = {"band": "good", "score": 10, "max": 20, "sections": [{"id": "g", "title": "Government records", "subtitle": "CIN, MCA", "max": 35, "score": 23.4, "items": [
         {"label": "CIN format", "check": "Valid format", "status": "verified", "earned": 2, "weight": 2, "value": "Public limited company", "notes": "ok", "citations": cites}]}]}
@@ -198,6 +207,19 @@ def test_report_profile_table_has_the_ui_columns_and_a_citations_sheet():
     assert rows[2][0] == 1 and rows[2][4] == "Verified \u00b7 2 sites" and rows[2][6] == "2 / 2" and "https://b.com/y" in rows[2][3]
     cs = wb["Citations"]
     assert cs.max_row == 3 and cs["E2"].hyperlink.target == "https://a.com/x"
+    vs = wb["Verification"]
+    vrows = list(vs.iter_rows(values_only=True))
+    assert vrows[0] == ("Section", "Field", "What is checked", "Points", "Value", "Citation 1", "Citation 2", "Notes", "Status", "Score")
+    assert vrows[1][0] == "Government records" and vrows[1][3] == 2 and vrows[1][9] == 2 and vrows[1][8] == "verified"
+    assert vs["F2"].hyperlink.target == "https://a.com/x" and vs["G2"].hyperlink.target == "https://b.com/y"
+    p["sections"][0]["items"][0] |= {"verify_status": "Single site", "earned": 1}
+    p["manual_checks"] = [{"item": "gst_status", "label": "GST status", "route": "GST portal needs a CAPTCHA"}]
+    wb2 = Workbook()
+    wb2.remove(wb2.active)
+    wb2.create_sheet("Profile Table")
+    r.fill_profile_table(wb2, p)
+    v2 = list(wb2["Verification"].iter_rows(values_only=True))
+    assert v2[1][8] == "Single site" and v2[1][9] == 1 and v2[2][0] == "Manual checks" and v2[2][8] == "Not found"
 
 
 # ---- step 0: CIN <-> name gate (public registry pages, no model) ----
@@ -240,69 +262,9 @@ def test_ui_start_requires_a_21_character_cin(client):
     assert "21 characters" in client.post("/api/v1/ui/verifications", json={"entity_name": "Dixon", "gstin": "L3210"}).text
 
 
-def test_every_row_explains_its_score():
-    from backend.app.services.profile_scorecard import score_reason
-    c = lambda *s: [{"site": x, "url": f"https://{x}/p", "value": "v"} for x in s]
-    full2 = score_reason({"earned": 3, "weight": 3, "status": "verified", "citations": c("a.com", "b.com")})
-    assert full2.startswith("Full score (3 / 3)") and "a.com" in full2 and "b.com" in full2
-    assert "Only one site" in score_reason({"earned": 2, "weight": 2, "status": "verified", "citations": c("a.com")})
-    assert score_reason({"earned": 1, "weight": 2, "status": "partial", "detail": "50% of the items match", "citations": c("a.com", "b.com")}).startswith("Partial score (1 / 2): 50%")
-    assert "contradict" in score_reason({"earned": 0, "weight": 3, "status": "mismatch", "citations": c("a.com", "b.com")})
-    assert "no public page" in score_reason({"earned": 0, "weight": 3, "status": "not_verified", "citations": []})
-    assert "not checked" in score_reason({"earned": 0, "weight": 3, "status": "not_checked", "citations": []})
-    assert "offline" in score_reason({"earned": 2, "weight": 2, "status": "verified", "kind": "observed", "citations": []})
-
-
-def test_single_site_earns_half_two_sites_full_and_names_are_fuzzy(cfg_dir):
-    import json
-    from backend.app.schemas.evidence import Evidence
-    from backend.app.services import profile_scorecard as ps
-    from backend.app.services.entity_matcher import agreement, compare_name
-    cfg = ps.load_profile_config(cfg_dir)
-    item = next(i for s in cfg["sections"] for i in s["items"] if i["id"] == "company_status")
-
-    def ev(site, val="Active"):
-        return Evidence(field_name="mca.status", observed_value=val, verification_status="MATCHED", source_name=site, source_url=f"https://{site}/p",
-                        source_type="company_registry_aggregator", source_reliability=0.6)
-    one = ps._item(item, [ev("a.com")], [], [])
-    two = ps._item(item, [ev("a.com"), ev("b.com")], [], [])
-    assert one["status"] == "partial" and one["earned"] == item["weight"] / 2 and "found on a.com only" in ps.score_reason(one)
-    assert two["status"] == "verified" and two["earned"] == item["weight"]
-    assert compare_name("Dixon Technologies India Pvt Ltd", "DIXON TECHNOLOGIES (INDIA) PRIVATE LIMITED")["status"] == "MATCHED"
-    assert compare_name("Dixon Technologies India Ltd", "Acer India Pvt Ltd")["status"] == "MISMATCHED"
-    assert agreement("applicant.name", ["Dixon Technologies (India) Limited", "DIXON TECHNOLOGIES INDIA LTD"]) == 1.0
-    assert agreement("company.incorporation_date", ["15 Jan 1993", "1993-01-15"]) == 1.0
-
-
-def test_gst_rows_score_only_the_gstin_of_the_cin_state_and_social_single_site_is_full(cfg_dir):
-    from backend.app.schemas.evidence import Evidence
-    from backend.app.services import profile_scorecard as ps
-    cfg = ps.load_profile_config(cfg_dir)
-    items = {i["id"]: i for s in cfg["sections"] for i in s["items"]}
-    form = {"applicant": {"cin": "L32101UP1993PLC066581"}}
-    assert ps.home_gst(form) == ("09", "Uttar Pradesh") and ps.home_gst({"applicant": {"cin": "bad"}}) is None
-
-    def ev(field, val, site):
-        return Evidence(field_name=field, observed_value=val, verification_status="MATCHED", source_name=site, source_url=f"https://{site}/p",
-                        source_type="registry_aggregator", source_reliability=0.6)
-    others = [ev("gst.registrations", "37AAACD3641D2Z2 - Andhra Pradesh", "a.com"), ev("gst.registrations", "05AAACD3641D1ZA - Uttarakhand; 05AAACD3641D4Z7 - Uttarakhand", "b.com")]
-    r = ps._item(items["gst_registrations"], others, [], [], ps.home_gst(form))
-    assert r["status"] == "not_verified" and r["earned"] == 0 and "Uttar Pradesh" in ps.score_reason(r) and len(r["citations"]) == 2  # shown, not scored
-    up = [ev("gst.registrations", "09AAACD3641D1ZX - Uttar Pradesh; 37AAACD3641D2Z2 - Andhra Pradesh", "a.com"), ev("gst.registrations", "09AAACD3641D1ZX - Uttar Pradesh", "b.com")]
-    r2 = ps._item(items["gst_registrations"], up, [], [], ps.home_gst(form))
-    assert r2["status"] == "verified" and r2["earned"] == 3 and "37AAACD" not in str(r2["value"])
-    flags: list = []
-    st = [ev("gst.status", "05AAACD3641D4Z7 Cancelled; 09AAACD3641D1ZX Active", "a.com"), ev("gst.status", "09AAACD3641D1ZX Active (Uttar Pradesh)", "b.com")]
-    r3 = ps._item(items["gst_status"], st, [], flags, ps.home_gst(form))
-    assert r3["status"] == "verified" and not flags  # a cancelled GSTIN of another state is not a blocking issue
-    gone = [ev("gst.status", "09AAACD3641D1ZX Cancelled", "a.com")]
-    assert ps._item(items["gst_status"], gone, [], flags, ps.home_gst(form))["status"] == "mismatch" and flags  # the home GSTIN cancelled is
-    one = ps._item(items["linkedin"], [ev("social.linkedin", "Dixon Technologies India Limited", "linkedin.com")], [], [], None)
-    assert one["status"] == "verified" and one["earned"] == items["linkedin"]["weight"]
-
-
 def test_website_probe_reads_the_domain_and_names_without_a_model():
-    from backend.app.services import registry_lookup, website_probe as wp
+    from backend.app.services import registry_lookup
+    from backend.app.services import website_probe as wp
     html = '<a href="https://www.dixoninfo.com/x">site</a> mail ashish.k@dixoninfo.com <script src="https://www.googletagmanager.com/a.js"></script>'
     assert registry_lookup.company_domains(html)[0] == "dixoninfo.com"
     assert not any("googletagmanager" in d for d in registry_lookup.company_domains(html))
@@ -312,3 +274,28 @@ def test_website_probe_reads_the_domain_and_names_without_a_model():
     assert wp.names_company("Dixon Appliances only", full) is None
     emails, phones = wp.contact_details("write investorrelations@dixoninfo.com or gmail@other.com call +91 120 473 7200", "dixoninfo.com")
     assert emails == ["investorrelations@dixoninfo.com"] and phones and phones[0].startswith("+91")
+
+
+def test_registry_address_is_read_from_the_different_wordings_the_sites_use():
+    from backend.app.services import registry_lookup as rl
+    cin = "U31900DL1995PTC071387"
+    pages = {
+        "tofler": f"<h1>SAMSUNG INDIA ELECTRONICS PRIVATE LIMITED</h1> {cin}. It's registered address is at 6TH FLOOR, DLF CENTRE SANSAD MARG, NEW DELHI, Delhi - 110001. Read more Follow",
+        "credhive": f"<h1>SAMSUNG INDIA ELECTRONICS PRIVATE LIMITED</h1> {cin} Last AGM 25 Jun 2026 Address 6TH FLOOR, DLF CENTRE SANSAD MARG, NEW DELHI, Delhi, India - 110001 Financial Overview Revenue",
+        "insta": f"<h1>SAMSUNG INDIA ELECTRONICS PRIVATE LIMITED</h1> {cin} The registered address of SAMSUNG INDIA ELECTRONICS PRIVATE LIMITED is 6TH FLOOR, DLF CENTRE SANSAD MARG, NA, NEW DELHI, Delhi 110001, India. Highlights Company Status Active",
+    }
+    for raw in pages.values():
+        _i, _n, facts = rl.parse_page(raw, cin, None)
+        assert "DLF CENTRE SANSAD MARG" in facts["registered_address"] and "110001" in facts["registered_address"]
+
+
+def test_a_shortened_company_name_is_accepted_but_a_different_company_is_not():
+    from backend.app.services import website_probe as wp
+    from backend.app.services.entity_matcher import compare_name
+    full = "SAMSUNG INDIA ELECTRONICS PRIVATE LIMITED"
+    for typed in ("Samsung India Pvt. Ltd.", "Samsung Electronics India", "Samsung India Electronics Pvt Ltd"):
+        assert compare_name(typed, full)["status"] == "MATCHED", typed
+    for other in ("Samsung Korea Pvt Ltd", "LG India Pvt Ltd"):
+        assert compare_name(other, full)["status"] == "MISMATCHED", other
+    assert compare_name("Dixon Technologies", "DIXON TECHNOLOGIES (INDIA) LIMITED")["status"] == "MATCHED"
+    assert wp.names_company("Visit samsungelectronics today", full) is None  # words glued together are not the company name

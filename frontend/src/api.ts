@@ -1,4 +1,4 @@
-import type { ProfileResponse, StartBody, StartResponse, StatusResponse, UiConfig } from './types';
+import type { Level2Response, Level2Step, ProfileResponse, StartBody, StartResponse, StatusResponse, UiConfig } from './types';
 
 // Same-origin by default (Vite proxies /api in dev). Override with VITE_API_BASE, e.g. http://127.0.0.1:8000
 export const API = `${import.meta.env.VITE_API_BASE ?? ''}/api/v1`;
@@ -85,4 +85,33 @@ export async function startLive(body: StartBody): Promise<LiveRun> {
   })();
   const started = await startedP;
   return { started, attach(fn) { handler = fn; queue.splice(0).forEach(([t, d]) => fn(t, d)); } };
+}
+
+/** Run level 2 over one streaming request; `onStep` gets every stage as it happens. Resolves with the final answer. */
+export async function runLevel2(appId: string, onStep: (s: Level2Step) => void): Promise<Level2Response> {
+  const r = await fetch(`${API}/applications/${appId}/level2/live`, { method: 'POST' });
+  if (!r.ok || !r.body) {
+    let msg = '';
+    try { msg = ((await r.json()) as ErrorBody).error?.message || ''; } catch { /* not JSON */ }
+    throw new Error(msg || `HTTP ${r.status}`);
+  }
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let buf = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i: number;
+    while ((i = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      let type = 'message', data = '';
+      block.split('\n').forEach(l => { if (l.startsWith('event:')) type = l.slice(6).trim(); else if (l.startsWith('data:')) data += l.slice(5).trim(); });
+      if (!data) continue;
+      const parsed = JSON.parse(data);
+      if (type === 'step') onStep(parsed as Level2Step);
+      else if (type === 'done') return parsed as Level2Response;
+      else if (type === 'failed') throw new Error((parsed as { message: string }).message);
+    }
+  }
+  throw new Error('The connection closed before level 2 finished.');
 }

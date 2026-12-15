@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>GeM · OEM Verification</title>
-  <script type="module" crossorigin src="/ui/assets/index-DR_lOkcX.js"></script>
-  <link rel="stylesheet" crossorigin href="/ui/assets/index-C7rtNURS.css">
+  <script type="module" crossorigin src="/ui/assets/index-CAs3kDb1.js"></script>
+  <link rel="stylesheet" crossorigin href="/ui/assets/index-BpZZB7kl.css">
 </head>
 <body>
 
@@ -71,6 +71,7 @@
         <text x="125" y="142" text-anchor="middle" class="gauge-sub">OUT OF 100</text>
       </svg>
       <div class="rating" id="rating">Scanning…</div>
+      <div class="l2" id="l2"><button class="btn l2-btn" id="l2Btn" type="button" hidden>Continue to level 2 analysis</button><div class="l2-msg" id="l2Msg"></div></div>
       <div class="score-note" id="scoreNote">Rises as evidence arrives; the final score is computed by the rule engine.</div>
       <ul class="flags" id="flags"></ul>
     </div>
@@ -89,6 +90,8 @@
       </div>
     </div>
   </div>
+
+  <div class="card l2panel" id="l2panel" hidden></div>
 
   <div class="sec-bar reveal"><h2>Verification table</h2><span class="sec-hint">31 checks · government records, business, social media, then land border last</span></div>
   <div class="sections" id="sections"></div>

@@ -1,574 +1,408 @@
 {
-  "version": "profile-2026-12-14-table31-2",
+  "version": "oem-28-tests-2026-12-15-1",
   "status": "PROPOSED_NOT_APPROVED",
-  "note": "OEM profile trust score (31 checks, 100 points: land border 45, government records 35, business and digital 10, social media and news 10). Open-source web search and web fetch only; at most 2 websites are cited per check. Informational: it never approves or rejects.",
+  "note": "OEM verification scorecard: 28 tests, 100 marks (land border 50, government records 34, business and digital 8, social media and news 8). Marks, critical flags and texts come from config/test_list.json (generated from the sheet); this file maps each test to the finding fields and the evaluator that scores it. Open-source web + free tools only; The MCA portal is not used. The score is deterministic (services/oem_scoring.py); it recommends, the officer decides.",
+  "marks_source": "config/test_list.json",
   "item_kinds": {
-    "match": "Submitted vs observed (deterministic re-verification): MATCHED = full, PARTIALLY_MATCHED = half, MISMATCHED/CONFLICTING = 0 and flagged, otherwise a gap.",
-    "any_match": "Like match, using the best of several fields (e.g. any marketplace).",
-    "observed": "A fact recorded from an accessible source: full when the source reliability is >= 0.5, half below that; a gap when absent.",
-    "status": "An observed status: full if it contains a good word, 0 and a hard flag if it contains a bad word, half otherwise.",
-    "prefix_match": "Share of matched records among all fields with this prefix (e.g. every director's nationality).",
-    "land_border": "From the deterministic T1-T8 rules: PASSED = full, UNRESOLVED = half, FAILED = 0 and a hard flag.",
-    "prefix_observed": "A fact recorded for at least one record with this prefix (e.g. a DIN on record for a director).",
-    "prefix_observed_share": "Share of records (e.g. each director's nationality) with a value recorded from an accessible source.",
-    "rule": "One land-border rule (T1-T8) from the deterministic rule engine: PASSED / NOT_APPLICABLE = full, UNRESOLVED = no points (data not available in open source), FAILED = 0 and a hard flag."
+    "country": "Countries found for the holder/parent/layer; any land-border country = triggered.",
+    "agent": "Manufacturer or trader, and the origin of finished goods.",
+    "individual": "Nationality of an individual bidder (N/A for companies and LLPs).",
+    "consortium": "Consortium members (N/A for a single entity).",
+    "declaration": "Annexure III declaration (needs the document reader).",
+    "ownership_pct": "Land-border holdings added up; more than 25% = triggered.",
+    "control": "Board and control rights.",
+    "entity_threshold": "Entity type from the identifier.",
+    "senior_official": "Nationality of the senior managing official (N/A when a beneficial owner is known).",
+    "sbo": "BEN-2 / significant beneficial owners.",
+    "cin_decode": "CIN / LLPIN decoded offline.",
+    "cin_public": "CIN seen on public records.",
+    "registered_name": "Registered name for the CIN.",
+    "status": "Company status.",
+    "value": "One value compared across sources.",
+    "gst_registrations": "GSTINs under the PAN.",
+    "gst_status": "GST status of each GSTIN.",
+    "pan": "PAN consistency across GSTINs.",
+    "directors": "Directors and DINs.",
+    "website": "Official website.",
+    "presence": "Presence (contact details).",
+    "marketplace": "Marketplaces and B2B.",
+    "social": "Social accounts (1 source is enough).",
+    "news": "News and adverse news (1 source is enough)."
   },
   "sections": [
     {
-      "id": "gov",
-      "title": "Official Government Records",
-      "subtitle": "CIN, MCA, GST, PAN, directors (open-source pages)",
+      "id": "dir",
+      "title": "Land border (OM 23.02.2023, paras 12-14)",
+      "subtitle": "Ownership, control, parent, agent: tests 1-12",
+      "short": "Land border",
       "agents": [
-        "government"
+        "ownership",
+        "control"
       ],
-      "short": "Government records",
       "items": [
         {
-          "id": "cin_format",
-          "label": "CIN / LLPIN format",
-          "kind": "observed",
-          "weight": 2,
-          "check": "Valid format; listed or unlisted, state, year, foreign subsidiary",
+          "no": 1,
+          "id": "t01",
+          "label": "12(a) Place of incorporation",
+          "kind": "country",
+          "check": "Confirm the CIN/LLPIN is Indian and the registered jurisdiction is India",
           "fields": [
-            "cin.format"
+            "applicant.country",
+            "gleif.jurisdiction"
           ],
-          "cite_from": [
-            "applicant.cin"
+          "can_hard_flag": true
+        },
+        {
+          "no": 2,
+          "id": "t02",
+          "label": "12(b) Parent company",
+          "kind": "country",
+          "check": "Find the immediate holding company and its country; check 'FTC' in the CIN but do not rely on it",
+          "fields": [
+            "parent.country",
+            "gleif.parent.country"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 3,
+          "id": "t03",
+          "label": "12(c) Control through layers",
+          "kind": "layers",
+          "check": "Trace every shareholder layer up to the ultimate parent; search for JV, stake-sale and acquisition news",
+          "fields": [
+            "ultimate_parent.country",
+            "gleif.ultimate_parent.country",
+            "pn3.country"
+          ],
+          "prefix": [
+            "layer.country:"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 4,
+          "id": "t04",
+          "label": "12(e) Agent (para 14)",
+          "kind": "agent",
+          "check": "Is the seller a manufacturer or a trader? Country of origin of the product offered; import records of finished goods from China/HK",
+          "fields": [
+            "business.nature",
+            "goods.origin_country",
+            "import.finished_goods_country"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 5,
+          "id": "t05",
+          "label": "12(f) Natural person citizen",
+          "kind": "individual",
+          "check": "Only for proprietor/individual bidders: nationality from PAN/passport/declaration",
+          "fields": [],
+          "prefix": [
+            "person.nationality:"
           ]
         },
         {
-          "id": "cin",
+          "no": 6,
+          "id": "t06",
+          "label": "12(g) Consortium / JV member",
+          "kind": "consortium",
+          "check": "List the members of the bidding consortium and run the land-border tests on each",
+          "fields": [],
+          "prefix": [
+            "consortium.member_country:"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 7,
+          "id": "t07",
+          "label": "Annexure III declaration",
+          "kind": "declaration",
+          "check": "Collect the seller's land-border undertaking and compare it with findings",
+          "fields": [
+            "declaration.land_border"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 8,
+          "id": "t08",
+          "label": "13(i)(a) Ownership above 25%",
+          "kind": "ownership_pct",
+          "check": "Get the shareholding pattern; add direct and indirect holdings; check the nationality of each large holder",
+          "fields": [],
+          "prefix": [
+            "holder.pct:",
+            "holder.country:"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 9,
+          "id": "t09",
+          "label": "13(i)(b) Control rights (SHA, board)",
+          "kind": "control",
+          "check": "Board composition and director nationality; SHA, AoA, veto rights; foreign CEO/MD",
+          "fields": [
+            "control.appointer_country"
+          ],
+          "prefix": [
+            "director.nationality:"
+          ],
+          "can_hard_flag": true
+        },
+        {
+          "no": 10,
+          "id": "t10",
+          "label": "13(ii)/(iii)/(v) Threshold for entity type",
+          "kind": "entity_threshold",
+          "check": "Apply the right threshold: company/LLP >25%; partnership or AOP >15%; trust: author, trustee, beneficiaries >=15%",
+          "fields": []
+        },
+        {
+          "no": 11,
+          "id": "t11",
+          "label": "13(iv) Senior managing official",
+          "kind": "senior_official",
+          "check": "If no beneficial owner is found, check the nationality of the senior managing official (MD/CEO)",
+          "fields": [
+            "senior_official.nationality"
+          ]
+        },
+        {
+          "no": 12,
+          "id": "t12",
+          "label": "SBO / BEN-2 and nationality",
+          "kind": "sbo",
+          "check": "Obtain the BEN-2 / register of significant beneficial owners and confirm each owner's nationality",
+          "fields": [],
+          "prefix": [
+            "sbo.nationality:"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "gov",
+      "title": "Government records",
+      "subtitle": "CIN, company status, GST, PAN, directors: tests 13-22",
+      "short": "Government records",
+      "agents": [
+        "registry",
+        "directors",
+        "gst"
+      ],
+      "items": [
+        {
+          "no": 13,
+          "id": "t13",
+          "label": "CIN / LLPIN format",
+          "kind": "cin_decode",
+          "check": "Decode the CIN: listed/unlisted, NIC code, state, year, PLC/PTC/FTC/GOI; flag FTC",
+          "fields": [
+            "cin.format"
+          ]
+        },
+        {
+          "no": 14,
+          "id": "t14",
           "label": "CIN on public record",
-          "kind": "observed",
-          "weight": 3,
-          "check": "The CIN appears on public company pages",
+          "kind": "cin_public",
+          "check": "The CIN appears on official and public company pages",
           "fields": [
             "applicant.cin"
           ],
-          "flag_on_mismatch": "CIN does not match the public record"
+          "can_hard_flag": true
         },
         {
-          "id": "legal_name",
+          "no": 15,
+          "id": "t15",
           "label": "Registered name",
-          "kind": "match",
-          "weight": 3,
-          "check": "The name entered matches the registered name",
+          "kind": "registered_name",
+          "check": "Match the entered name with the registered name; check former names; beware look-alike names",
           "fields": [
-            "applicant.name"
+            "applicant.name",
+            "company.legal_name",
+            "gleif.legal_name"
           ],
-          "flag_on_mismatch": "Legal name does not match the public record"
+          "can_hard_flag": true
         },
         {
-          "id": "company_status",
+          "no": 16,
+          "id": "t16",
           "label": "Company status",
           "kind": "status",
-          "weight": 5,
-          "check": "Active, strike-off, under liquidation",
+          "check": "Active / Strike-off / Under liquidation / CIRP",
           "fields": [
-            "mca.status"
+            "mca.status",
+            "company.status",
+            "gleif.status"
           ],
-          "good": [
-            "active"
-          ],
-          "bad": [
-            "strike",
-            "struck",
-            "dissolved",
-            "liquidation",
-            "dormant",
-            "amalgamated",
-            "cirp",
-            "insolven"
-          ],
-          "flag": "Company is not active on MCA"
+          "can_hard_flag": true
         },
         {
-          "id": "incorporation",
+          "no": 17,
+          "id": "t17",
           "label": "Incorporation date",
-          "kind": "observed",
-          "weight": 2,
-          "check": "When the company was registered",
+          "kind": "value",
+          "check": "Date of registration; flag very new companies",
           "fields": [
             "company.incorporation_date"
           ]
         },
         {
-          "id": "registered_office",
+          "no": 18,
+          "id": "t18",
           "label": "Registered office",
-          "kind": "observed",
-          "weight": 2,
-          "check": "Registered address",
+          "kind": "value",
+          "check": "Registered address; compare with GST principal place",
           "fields": [
-            "company.registered_address"
+            "company.registered_address",
+            "gleif.address"
           ]
         },
         {
-          "id": "business_activity",
-          "label": "Nature of business",
-          "kind": "observed",
-          "weight": 1,
-          "check": "NIC code, class, category",
-          "fields": [
-            "company.business_activity"
-          ]
-        },
-        {
-          "id": "filings_capital",
-          "label": "Filings and capital",
-          "kind": "observed",
-          "weight": 2,
-          "check": "Last AGM, balance sheet, paid-up and authorised capital",
-          "fields": [
-            "company.filings_capital"
-          ]
-        },
-        {
-          "id": "gst_registrations",
-          "home_state_gst": true,
+          "no": 19,
+          "id": "t19",
           "label": "GST registrations",
-          "kind": "observed",
-          "weight": 3,
-          "check": "The GSTIN of the state in the CIN (UP = Uttar Pradesh = GST code 09); GSTINs of other states are not scored",
+          "kind": "gst_registrations",
+          "check": "Every GSTIN under the company's PAN, with its state",
           "fields": [
-            "gst.registrations"
+            "gst.registrations",
+            "applicant.gstin"
           ]
         },
         {
-          "id": "gst_status",
-          "home_state_gst": true,
+          "no": 20,
+          "id": "t20",
           "label": "GST status",
-          "kind": "status",
-          "weight": 3,
-          "check": "Active or cancelled, for the GSTIN of the state in the CIN",
+          "kind": "gst_status",
+          "check": "Active or cancelled in each state; return filing status",
           "fields": [
             "gst.status"
           ],
-          "good": [
-            "active"
-          ],
-          "bad": [
-            "cancel",
-            "suspend",
-            "inactive"
-          ],
-          "flag": "GST registration is not active"
+          "can_hard_flag": true
         },
         {
-          "id": "pan",
+          "no": 21,
+          "id": "t21",
           "label": "Company PAN",
-          "kind": "observed",
-          "weight": 2,
-          "check": "PAN taken from the GSTINs",
+          "kind": "pan",
+          "check": "PAN = characters 3-12 of the GSTIN; same across all GSTINs; 4th letter 'C' for a company",
           "fields": [
             "applicant.pan",
             "pan.format"
           ],
-          "flag_on_mismatch": "PAN does not match the public record"
+          "can_hard_flag": true
         },
         {
-          "id": "directors",
+          "no": 22,
+          "id": "t22",
           "label": "Directors on record",
-          "kind": "observed",
-          "weight": 4,
-          "check": "Current directors (MCA)",
+          "kind": "directors",
+          "check": "Current directors and DINs; disqualified directors; count matches across sources",
           "fields": [
-            "company.directors",
-            "mca.directorCount"
+            "company.directors"
+          ],
+          "prefix": [
+            "director.din:"
           ]
-        },
-        {
-          "id": "din",
-          "label": "Director DINs",
-          "kind": "prefix_observed",
-          "weight": 3,
-          "check": "DIN for each director",
-          "prefix": "director.din:"
         }
       ]
     },
     {
       "id": "biz",
-      "title": "Business & Digital Presence",
-      "subtitle": "Website, contacts, marketplaces & products",
-      "agents": [
-        "digital_presence"
-      ],
+      "title": "Business and digital",
+      "subtitle": "Website, contact details, marketplaces: tests 23-25",
       "short": "Business and digital",
+      "agents": [
+        "digital"
+      ],
       "items": [
         {
-          "id": "website",
+          "no": 23,
+          "id": "t23",
           "label": "Official website",
-          "kind": "any_match",
+          "kind": "website",
+          "check": "Website exists, names the company and CIN; domain age",
           "fields": [
             "website.official",
-            "public_presence"
-          ],
-          "weight": 3,
-          "check": "Website exists and names the company"
-        },
-        {
-          "id": "domain_age",
-          "label": "Domain registration",
-          "kind": "observed",
-          "fields": [
             "website.domain_registered"
-          ],
-          "weight": 1,
-          "check": "Domain age and registrar",
-          "cite_from": [
-            "website.official"
           ]
         },
         {
-          "id": "https",
-          "label": "Secure website (HTTPS)",
-          "kind": "match",
-          "fields": [
-            "website.https"
-          ],
-          "weight": 1,
-          "check": "Secure website",
-          "cite_from": [
-            "website.official"
-          ]
-        },
-        {
-          "id": "contact",
-          "label": "Contact details on website",
-          "kind": "observed",
+          "no": 24,
+          "id": "t24",
+          "label": "Contact details",
+          "kind": "presence",
+          "check": "Email, phone and address on the website match the registered records",
           "fields": [
             "website.contact",
             "website.address"
-          ],
-          "weight": 1,
-          "check": "Email, phone and address on the website",
-          "lenient": true
+          ]
         },
         {
-          "id": "marketplaces",
-          "label": "Marketplaces & B2B listings",
-          "kind": "any_match",
+          "no": 25,
+          "id": "t25",
+          "label": "Marketplaces and B2B",
+          "kind": "marketplace",
+          "check": "Presence on marketplaces (N/A for pure contract manufacturers)",
           "fields": [
             "marketplace.amazon",
             "marketplace.flipkart",
             "marketplace.indiamart",
-            "marketplace.tradeindia"
-          ],
-          "weight": 2,
-          "check": "Amazon, Flipkart, IndiaMART, TradeIndia",
-          "lenient": true
-        },
-        {
-          "id": "product",
-          "label": "Brand / manufacturer evidence",
-          "kind": "any_match",
-          "fields": [
-            "product.brand",
-            "product.manufacturer"
-          ],
-          "weight": 2,
-          "check": "Proof the company makes or owns the brand",
-          "lenient": true
+            "marketplace.tradeindia",
+            "marketplace.gem"
+          ]
         }
       ]
     },
     {
       "id": "media",
-      "title": "Social Media & News",
-      "subtitle": "LinkedIn, Instagram, YouTube & news",
+      "title": "Social media and news",
+      "subtitle": "LinkedIn, social accounts, news and adverse news: tests 26-28",
+      "short": "Social media and news",
       "agents": [
         "media"
       ],
-      "short": "Social media and news",
       "items": [
         {
-          "id": "linkedin",
-          "single_site_full": true,
+          "no": 26,
+          "id": "t26",
           "label": "LinkedIn",
-          "kind": "match",
+          "kind": "social",
+          "check": "Company page exists and matches the name",
           "fields": [
             "social.linkedin"
-          ],
-          "weight": 2,
-          "check": "Company page exists and matches the name",
-          "lenient": true
+          ]
         },
         {
-          "id": "other_social",
-          "single_site_full": true,
-          "label": "Instagram / YouTube / Facebook / X",
-          "kind": "any_match",
+          "no": 27,
+          "id": "t27",
+          "label": "Other social media",
+          "kind": "social",
+          "check": "Official accounts on Instagram, YouTube, Facebook, X",
           "fields": [
             "social.instagram",
             "social.youtube",
             "social.facebook",
             "social.x"
-          ],
-          "weight": 1,
-          "check": "Instagram, YouTube, Facebook, X",
-          "lenient": true
+          ]
         },
         {
-          "id": "news",
-          "single_site_full": true,
+          "no": 28,
+          "id": "t28",
           "label": "News coverage",
-          "kind": "observed",
+          "kind": "news",
+          "check": "Relevant news incl. ownership changes, JVs, stake sales; adverse news (ED, SFIO, SEBI, court) sends the result to Hold",
           "fields": [
             "news.coverage",
-            "news.ownership_change"
-          ],
-          "weight": 2,
-          "check": "Relevant news, including ownership changes",
-          "lenient": true
-        },
-        {
-          "id": "adverse",
-          "single_site_full": true,
-          "label": "Adverse media check",
-          "kind": "match",
-          "fields": [
+            "news.ownership_change",
             "news.adverse"
-          ],
-          "weight": 5,
-          "flag_on_mismatch": "Possible adverse media: an officer must read the article",
-          "check": "Fraud, raids, blacklisting, probes"
-        }
-      ]
-    },
-    {
-      "id": "dir",
-      "title": "Director & Shareholding Details",
-      "subtitle": "Land-border tests T1-T8 (ownership, control, citizenship), checked last",
-      "agents": [
-        "ownership"
-      ],
-      "short": "Land border",
-      "items": [
-        {
-          "id": "T1",
-          "label": "T1 Incorporation 12(a)",
-          "kind": "rule",
-          "weight": 5,
-          "check": "Entity incorporated, established or registered in a country sharing a land border with India (name, country, registration number, registered address, registration document)",
-          "rule_id": "T1",
-          "conditions": [
-            {
-              "label": "Company name",
-              "prefix": [
-                "applicant.name"
-              ]
-            },
-            {
-              "label": "Country of incorporation",
-              "prefix": [
-                "company.registered_address"
-              ],
-              "india": "addr"
-            },
-            {
-              "label": "Registration number (CIN)",
-              "prefix": [
-                "applicant.cin"
-              ]
-            },
-            {
-              "label": "Registered address",
-              "prefix": [
-                "company.registered_address"
-              ]
-            },
-            {
-              "label": "Official registration record (registry page)",
-              "prefix": [
-                "applicant.cin",
-                "applicant.name",
-                "mca.status"
-              ]
-            }
           ]
-        },
-        {
-          "id": "T2",
-          "label": "T2 Subsidiary 12(b)",
-          "kind": "rule",
-          "weight": 5,
-          "check": "Subsidiary of an entity incorporated, established or registered in such a country (parent, parent's registration number and country, relationship, shareholding %)",
-          "rule_id": "T2",
-          "conditions": [
-            {
-              "label": "Parent company named",
-              "prefix": [
-                "holder.pct:"
-              ],
-              "india": "holder"
-            },
-            {
-              "label": "Parent registration number",
-              "prefix": [
-                "holder.regno:"
-              ],
-              "india": "holder"
-            },
-            {
-              "label": "Parent incorporation country",
-              "prefix": [
-                "holder.country:"
-              ],
-              "india": "value"
-            },
-            {
-              "label": "Shareholding percentage",
-              "prefix": [
-                "holder.pct:"
-              ],
-              "india": "holder"
-            }
-          ]
-        },
-        {
-          "id": "T3",
-          "label": "T3 Substantial control 12(c)",
-          "kind": "rule",
-          "weight": 7,
-          "check": "Substantially controlled through entities incorporated, established or registered in such a country (ownership chain, voting and board rights, shareholder agreements)",
-          "rule_id": "T3",
-          "conditions": [
-            {
-              "label": "Direct shareholders and their holdings",
-              "prefix": [
-                "holder.pct:"
-              ],
-              "india": "holder"
-            },
-            {
-              "label": "Country of each controlling entity",
-              "prefix": [
-                "holder.country:"
-              ],
-              "india": "value"
-            },
-            {
-              "label": "Board and management on record",
-              "prefix": [
-                "director.nationality:"
-              ],
-              "india": "value"
-            }
-          ]
-        },
-        {
-          "id": "T4",
-          "label": "T4 Beneficial owner 12(d), 13",
-          "kind": "rule",
-          "weight": 12,
-          "check": "Beneficial owner situated in such a country (direct and intermediate shareholders, ultimate owner, location, ownership %)",
-          "rule_id": "T4",
-          "conditions": [
-            {
-              "label": "Shareholders and percentages",
-              "prefix": [
-                "holder.pct:"
-              ],
-              "india": "holder"
-            },
-            {
-              "label": "Beneficial owner identified with nationality",
-              "prefix": [
-                "person.nationality:"
-              ],
-              "india": "value"
-            },
-            {
-              "label": "Owner location or country",
-              "prefix": [
-                "person.nationality:",
-                "holder.country:"
-              ],
-              "india": "value"
-            }
-          ]
-        },
-        {
-          "id": "T5",
-          "label": "T5 Agent 12(e), 14",
-          "kind": "rule",
-          "weight": 3,
-          "check": "Indian or other agent of an entity covered by the preceding definitions (principal, its country, agent location, agency agreement)",
-          "rule_id": "T5",
-          "conditions": [
-            {
-              "label": "Source of goods stated",
-              "prefix": [
-                "goods_source"
-              ],
-              "india": "goods"
-            },
-            {
-              "label": "Manufacturer / product evidence",
-              "prefix": [
-                "product.manufacturer",
-                "company.business_activity"
-              ]
-            }
-          ]
-        },
-        {
-          "id": "T6",
-          "label": "T6 Citizenship 12(f)",
-          "kind": "rule",
-          "weight": 6,
-          "check": "Natural person who is a citizen of such a country (name, citizenship, role or relationship with the bidder)",
-          "rule_id": "T6",
-          "conditions": [
-            {
-              "label": "Individuals (directors / owners) named",
-              "prefix": [
-                "director.",
-                "person."
-              ]
-            },
-            {
-              "label": "Citizenship stated by a page",
-              "prefix": [
-                "director.nationality:",
-                "person.nationality:"
-              ],
-              "india": "value"
-            }
-          ]
-        },
-        {
-          "id": "T7",
-          "label": "T7 Consortium / JV 12(g)",
-          "kind": "rule",
-          "weight": 2,
-          "check": "Consortium or joint venture where any member falls under conditions (a) to (f) (members, their incorporation countries, ownership and director details)",
-          "rule_id": "T7",
-          "conditions": [
-            {
-              "label": "Joint venture / consortium status checked",
-              "prefix": [
-                "consortium",
-                "news."
-              ]
-            },
-            {
-              "label": "Member incorporation countries (none to report when no JV is found)",
-              "prefix": [
-                "consortium"
-              ],
-              "vacuous_when_clear": true,
-              "india": "value"
-            }
-          ]
-        },
-        {
-          "id": "T8",
-          "label": "T8 DPIIT registration",
-          "kind": "rule",
-          "weight": 5,
-          "check": "Valid DPIIT registration if a link is found",
-          "rule_id": "T8"
         }
       ]
     }
@@ -577,13 +411,40 @@
     "website.",
     "marketplace.",
     "social.",
-    "news.",
-    "company.",
-    "gst.",
-    "gstin.",
-    "pan.",
-    "cin.",
-    "director.din:"
+    "news."
   ],
-  "india_note": "Land-border rows score on details that show India: incorporated, based or a citizen in India. Details for another country earn no points for that condition."
+  "tools_for_test": {
+    "2": [
+      "foreign_registry_lookup",
+      "company_data_api"
+    ],
+    "3": [
+      "foreign_registry_lookup"
+    ],
+    "4": [
+      "trade_data_lookup"
+    ],
+    "7": [
+      "document_reader"
+    ],
+    "8": [
+      "company_data_api"
+    ],
+    "9": [
+      "company_data_api"
+    ],
+    "12": [
+      "document_reader",
+      "company_data_api"
+    ],
+    "19": [
+      "gst_lookup"
+    ],
+    "20": [
+      "gst_lookup"
+    ],
+    "22": [
+      "company_data_api"
+    ]
+  }
 }

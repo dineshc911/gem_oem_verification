@@ -64,6 +64,7 @@ export interface ProfileItem {
   notes?: string;
   score_reason?: string;
   notes_source?: string;
+  l2?: { stance: 'confirms' | 'contradicts' | 'adds' | 'no_data'; finding: string };
   score_source?: string;
   ai_agreement?: number;
   earned?: number;
@@ -108,6 +109,8 @@ export interface Profile {
   status: string;
   sections: ProfileSection[];
   land_border: LandBorder;
+  level2_done?: boolean;
+  level2?: Level2Compare;
 }
 
 export interface Recommendation { recommendation?: string; synthetic_notice?: string }
@@ -116,3 +119,15 @@ export interface ProfileResponse { profile: Profile; recommendation: Recommendat
 export interface StartResponse { application_id: string; entity_name: string; gstin: string; mode: string }
 export interface StartBody { entity_name: string; gstin: string; demo_case_id?: string }
 export interface StatusResponse { state: string; error?: string }
+
+export interface L2Head { level: number; revision: number; score: number; band: string; coverage_pct?: number; score_version?: string }
+export interface Level2Compare {
+  level1: L2Head; level2: L2Head; delta: number; summary: string; reassessed: number; reassess_error: string; model: string | null;
+  sections: Array<{ id: string; title: string; before: number; after: number; max: number; delta: number }>;
+  added: Array<{ id: string; section?: string; label?: string; status_before?: string; status_after: string; earned_before: number; earned_after: number; weight?: number; value?: string | null; source?: string | null }>;
+  still_missing: Array<{ id: string; section?: string; label?: string; weight?: number; status: string; why?: string }>;
+  kept: number;
+  record: { original_chars: number; sent_chars: number; shortened: boolean };
+}
+export interface Level2Step { type: string; message: string; metadata?: Record<string, unknown>; execution_status?: string }
+export interface Level2Response { available: boolean; cin: string; message?: string; score_before?: number; score_after?: number }

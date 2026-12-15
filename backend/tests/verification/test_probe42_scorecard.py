@@ -35,9 +35,10 @@ async def test_registry_evidence_is_cited_and_feeds_scorecard(tmp_path):
         assert f in by and by[f].provider_name == "probe42" and by[f].source_url is None and "Probe42 /" in by[f].evidence_excerpt
     assert by["applicant.cin"].reason.startswith("CIN resolved through Probe42 name search")
     out = verification_service.compute(application_id="a", run_id="r", form=reg["form"], evidence=reg["evidence"], tasks=[], cfg_dir=s.config_dir, mode="LIVE")
-    gov = {i["id"]: i for i in out["profile"]["sections"][0]["items"]}
-    for k in ("gst_status", "pan", "cin", "legal_name", "company_status", "incorporation", "registered_office"):
-        assert gov[k]["status"] == "verified", k
+    rows = {i["id"]: i for sec in out["profile"]["sections"] for i in sec["items"]}
+    for k in ("t20", "t21", "t14", "t15", "t16", "t17", "t18"):
+        assert rows[k]["level"] == "PUBLIC_SINGLE" and rows[k]["citations"][0]["site"] == "probe42", k  # one registry = one source: half marks
+    assert rows["t13"]["level"] == "DECODED"  # the CIN the registry resolved is decoded
     assert reg["form"]["applicant"]["directors"] or True
 
 

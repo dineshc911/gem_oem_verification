@@ -35,7 +35,7 @@ TOTAL_BUDGET = 25.0  # seconds for the whole probe; what was found by then is us
 
 
 def core_name(name: str) -> str:
-    """'DIXON TECHNOLOGIES (INDIA) LIMITED' -> 'dixon technologies india' (words only, suffixes dropped)."""
+    """'ACME WIDGETS (INDIA) LIMITED' -> 'acme widgets india' (words only, suffixes dropped)."""
     return " ".join(SUFFIX.sub(" ", name.lower().replace("&", " and ")).split())
 
 
@@ -49,7 +49,7 @@ def names_company(text: str, name: str) -> str | None:
     for words in ([w for w in base if w not in {"private", "pvt", "limited", "ltd", "llp", "public"}], [w for w in base if w not in GENERIC]):
         if not words or (len(words) == 1 and len(words[0]) < 6):
             continue
-        pat = r"[\s(),.\-]*".join(re.escape(w) for w in words)
+        pat = r"[\s(),.\-]+".join(re.escape(w) for w in words)  # at least one separator: "samsungelectronics" is not "Samsung Electronics"
         m = re.search(r"\b" + pat + r"(?:[\s(),.\-]*(?:private|pvt\.?|public)?[\s.]*(?:limited|ltd\.?))?", text, re.I)
         if m:
             return re.sub(r"\s+", " ", m.group(0)).strip(" ,.-")
@@ -162,7 +162,7 @@ async def _probe(reg: Registry, app_id: str, run_id: str) -> tuple[list[Evidence
             info = {"domain": dom, "url": url}
 
             def add(field_name, submitted, observed, source_name, source_url, excerpt, status=VerificationStatus.MATCHED, rel=0.9, stype=SOURCE_TYPE):
-                out.append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="digital_presence", field_name=field_name,
+                out.append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="digital", field_name=field_name,
                                     submitted_value=submitted, observed_value=observed, verification_status=status, source_name=source_name,
                                     source_url=source_url, source_type=stype, source_reliability=rel, evidence_excerpt=excerpt[:300],
                                     access_status=AccessStatus.ACCESSIBLE, provider_name="website_probe",

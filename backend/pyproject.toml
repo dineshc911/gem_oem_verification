@@ -30,7 +30,8 @@ dev = [
 entrypoint = "backend.app.main:app"
 
 [tool.pytest.ini_options]
-testpaths = ["backend/tests"]
+testpaths = ["tests"]
+pythonpath = [".."]  # the code imports as the `backend` package, whose parent folder is the repo root
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 markers = ["live: calls real provider APIs and spends credits (deselected by default)"]
@@ -38,8 +39,11 @@ addopts = "-m 'not live'"
 
 [tool.ruff]
 line-length = 140
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B"]
 ignore = ["E501", "B008"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["backend"]  # the code imports itself as the `backend` package

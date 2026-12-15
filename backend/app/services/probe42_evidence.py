@@ -11,7 +11,7 @@ from ..clients.probe42_client import Probe42Client, Probe42Error, unwrap
 from ..config import Settings
 from ..schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from ..services import land_border_verification as lb
-from ..utils.validators import clean_id, is_cin, is_din, is_gstin, names_match, pan_from_gstin
+from ..utils.validators import clean_id, is_cin, is_din, is_gstin, names_match, pan_from_gstin, to_float
 from .shareholder_verification import major_holders
 
 _ERR = {"NOT_FOUND": AccessStatus.NOT_FOUND, "AUTH_FAILED": AccessStatus.ACCESS_DENIED, "RATE_LIMITED": AccessStatus.RATE_LIMITED,
@@ -60,7 +60,7 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
     try:
         body, meta = unwrap(await client.company_comprehensive(ident))
     except Probe42Error as e:
-        out["evidence"].append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="government", field_name="mca.status",
+        out["evidence"].append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="registry", field_name="mca.status",
                                         source_name="Probe42 company registry (comprehensive)", source_type="registry_aggregator", provider_name="probe42",
                                         access_status=_ERR.get(e.kind, AccessStatus.PROVIDER_ERROR), verification_status=VerificationStatus.UNVERIFIED,
                                         reason=f"Probe42 lookup for the identifier failed ({e.kind}); not treated as a mismatch.", official_portal_url=None))
@@ -70,7 +70,7 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
     updated = meta.get("last_updated")
     src = f"{client.source_label} - {cin or ident}"
 
-    def add(field, submitted, observed, path, agent="government", status=VerificationStatus.UNVERIFIED, reason="", ep_=ep):
+    def add(field, submitted, observed, path, agent="registry", status=VerificationStatus.UNVERIFIED, reason="", ep_=ep):
         if observed in (None, "", []):
             return
         shown = ", ".join(map(str, observed)) if isinstance(observed, list) else observed
@@ -89,10 +89,12 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
     # ---- GST: is the submitted GSTIN one of the company's registrations in the registry?
     gst = [g for g in (body.get("gst_details") or []) if isinstance(g, dict)]
     mine = next((g for g in gst if clean_id(g.get("gstin")) == gstin), None) if gstin else None
-    if gst and not (gstin and is_gstin(gstin)):  # no usable GSTIN submitted: show the company's own registry registration instead
-        act = next((g for g in gst if str(g.get("status") or "").strip().upper() == "ACTIVE"), gst[0])
-        add("gst.status", None, act.get("status"), "gst_details[].status",
-            reason=f"Company's registry GST registration {act.get('gstin')} (the submitted GSTIN was {'not a valid GSTIN' if gstin else 'blank'}).")
+    if gst:  # every registration is recorded; the scorecard scores only the GSTIN of the state in the CIN
+        add("gst.registrations", None, "; ".join(f"{g.get('gstin')} ({g.get('state') or 'state n/a'})" for g in gst if g.get("gstin")), "gst_details[].gstin",
+            reason=f"{len(gst)} GST registration(s) listed under this company's PAN in the registry.")
+    if gst and not (gstin and is_gstin(gstin)):  # no usable GSTIN submitted: show the company's own registry registrations and their status
+        add("gst.status", None, "; ".join(f"{g.get('gstin')} {g.get('status')}" for g in gst if g.get("gstin") and g.get("status")), "gst_details[].status",
+            reason=f"Company's registry GST registrations (the submitted GSTIN was {'not a valid GSTIN' if gstin else 'blank'}).")
     elif gstin:
         if mine:
             out["gstin_confirmed"] = True
@@ -100,7 +102,7 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
             add("gst.status", None, mine.get("status"), "gst_details[].status")
         else:
             reason = (f"GSTIN not among the {len(gst)} registration(s) Probe42 holds for this company" if gst else "Probe42 holds no GST registrations for this company")
-            out["evidence"].append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="government", field_name="gst.status", submitted_value=gstin,
+            out["evidence"].append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="registry", field_name="gst.status", submitted_value=gstin,
                                             source_name=src, source_type="registry_aggregator", provider_name="probe42", source_reliability=0.85,
                                             verification_status=VerificationStatus.UNVERIFIED, manual_review_required=True,
                                             reason=reason + "; not treated as a mismatch (registry data may be incomplete)."))
@@ -117,6 +119,9 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
     add("mca.status", None, status, status_path, ep_=ep2)
     add("mca.legalName", None, co.get("legal_name"), "company.legal_name")
     add("company.incorporation_date", None, co.get("incorporation_date"), "company.incorporation_date")
+    fc = [f"{lbl} {v}" for lbl, v in (("last AGM", co.get("last_agm_date")), ("last filing", co.get("last_filing_date")),
+                                      ("paid-up capital", co.get("paid_up_capital")), ("authorised capital", co.get("authorized_capital"))) if v not in (None, "")]
+    add("company.filings_capital", None, "; ".join(fc) or None, "company.last_agm_date / last_filing_date / paid_up_capital / authorized_capital")
     desc = body.get("description")
     desc = desc.get("desc_thousand_char") if isinstance(desc, dict) else desc
     seg = body.get("industry_segments")
@@ -145,9 +150,25 @@ async def collect(settings: Settings, form: dict, app_id: str, run_id: str, clie
                                                     "not inferred from name, PAN or address. An officer must confirm it from documents.")))
     # ---- shareholders above 5% (latest financial year)
     majors = major_holders(body)
+    if not majors:  # no >5% table: the holding-company list (parent entities with their percentage) is the same fact
+        he = body.get("holding_entities")
+        for k, typ in (("company", "COMPANY"), ("llp", "LLP"), ("others", "OTHER")):
+            for it in ((he.get(k) or []) if isinstance(he, dict) else []):
+                if isinstance(it, dict) and (it.get("legal_name") or it.get("name")):
+                    majors.append({"name": it.get("legal_name") or it.get("name"), "type": typ, "id": clean_id(it.get("cin") or it.get("llpin")) or None,
+                                   "no_of_shares": None, "pct": to_float(it.get("share_holding_percentage"))})
     for h in majors:
         if h["name"] and h["pct"] is not None:
             add(f"holder.pct:{h['name']}", None, h["pct"], "shareholdings_more_than_five_percent[].shareholding_percentage", agent="ownership")
+    nat_by_din = {clean_id(d.get("din")): d.get("nationality") for d in cur if d.get("din")}
+    for h in majors:
+        if not h["name"] or h["pct"] is None:
+            continue
+        if h["type"] in ("COMPANY", "LLP") and h["id"]:  # an Indian-registered holder: its registry number and country are on record
+            add(f"holder.regno:{h['name']}", None, h["id"], "shareholdings_more_than_five_percent[].cin/llpin", agent="ownership")
+            add(f"holder.country:{h['name']}", None, "India", "registered in India (CIN/LLPIN on record)", agent="ownership")
+        elif h["type"] == "INDIVIDUAL" and nat_by_din.get(h["id"]):
+            add(f"person.nationality:{h['name']}", None, _country(nat_by_din[h["id"]]) or nat_by_din[h["id"]], "authorized_signatories[].nationality", agent="ownership")
     # ---- enrich the form where it is empty, so the T1-T8 rules run on registry data
     f = copy.deepcopy(form)
     if not f["applicant"].get("directors") and cur:

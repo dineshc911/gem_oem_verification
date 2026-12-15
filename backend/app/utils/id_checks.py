@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import re
 
-
 GSTIN_RE = re.compile(r"^(\d{2})([A-Z]{5}\d{4}[A-Z])([1-9A-Z])([A-Z])([0-9A-Z])$")
 PAN_RE = re.compile(r"^[A-Z]{5}\d{4}[A-Z]$")
 CIN_RE = re.compile(r"^([LU])(\d{5})([A-Z]{2})(\d{4})([A-Z]{3})(\d{6})$")
@@ -83,3 +82,44 @@ def check_cin(cin: str) -> dict:
             "company_type": CIN_TYPES.get(m.group(5), "Unknown type code"),
             "foreign_subsidiary": m.group(5) in ("FLC", "FTC"),
             "note": "Decoded from the CIN format only. Confirm against MCA master data."}
+
+
+# ---- local functions used by tests 13 and 19-21 (no web calls, no model) -------------------------------------------------------------
+def cin_decode(cin: str) -> dict:
+    """CIN / LLPIN -> listed (L/U), NIC code, state, year, type (PLC/PTC/FTC/FLC/GOI/SGC/NPL...), registration number. LLPIN is AAA-9999."""
+    from .identifiers import decode_cin
+    return decode_cin(cin)
+
+
+def gstin_checksum(gstin: str) -> bool:
+    """Official mod-36 check character of a 15-character GSTIN (format, known state code and check character)."""
+    g = (gstin or "").strip().upper()
+    return bool(GSTIN_RE.match(g)) and gstin_check_char(g[:14]) == g[14]
+
+
+def pan_from_gstin(gstin: str) -> str:
+    """Characters 3-12 of a GSTIN are its holder's PAN."""
+    return (gstin or "").strip().upper()[2:12]
+
+
+def pan_type_letter(pan: str) -> str:
+    """4th character of a PAN: C company, F firm/LLP, P individual, H HUF, A AOP, T trust, B BOI, L local authority, J juridical person, G government."""
+    p = (pan or "").strip().upper()
+    return p[3] if len(p) > 3 else ""
+
+
+def home_gst_state_code(cin: str, codes: dict[str, str] | None = None) -> str | None:
+    """GST state code of the state in the CIN (config/gst_state_codes.json), e.g. a Tamil Nadu CIN -> '33'. None for an LLPIN or a bad CIN."""
+    from .identifiers import decode_cin
+    d = decode_cin(cin)
+    if not d.get("valid") or d.get("kind") != "CIN":
+        return None
+    if codes is not None:
+        return codes.get(d["state_code"])
+    return d.get("gst_state_code")
+
+
+def home_gstin(gstins: list[str], cin: str) -> str | None:
+    """The first GSTIN of the list whose state code is the CIN's home state."""
+    code = home_gst_state_code(cin)
+    return next((g for g in (x.strip().upper() for x in gstins) if code and g.startswith(code)), None)

@@ -1,0 +1,66 @@
+{
+  "_note": "Deterministic per-test notes (services/note_writer.py). The level decides the template; no model text. Max words is a hard cap.",
+  "max_words": 25,
+  "templates": {
+    "DECODED": "Valid {cin_type}: {listed} {company_type}, registered in {state} in {year}.",
+    "GOVERNMENT": "Confirmed by {gov_source}: {value_short}.",
+    "PUBLIC_AGREE": "{value_short} on {n} sites ({site_names}).",
+    "SOCIAL": "{value_short} ({site}).",
+    "PUBLIC_SINGLE": "Shown on {site} only{value_suffix}. Second source needed to confirm.",
+    "DECLARATION": "Shown on {site} only{value_suffix}. Second source needed to confirm.",
+    "CONFLICT": "{site_a} shows {value_a}; {site_b} shows {value_b}. Confirm the current value.",
+    "UNRESOLVED": "Not found on the pages checked{checked}.{next_action}",
+    "NOT_APPLICABLE": "Not applicable: {reason}.",
+    "TRIGGERED": "{finding} ({source}). {flag_reason}: officer review required.",
+    "UNRESOLVED_TOOL": "Not published on open sources. Needs {tools} (NOT_CONFIGURED)."
+  },
+  "badge": {
+    "PUBLIC_AGREE": "Verified ({n})",
+    "PUBLIC_SINGLE": "Single site (1 site)",
+    "DECLARATION": "Declaration (1 site)"
+  },
+  "tags": {
+    "template": "Auto-checked",
+    "ai": "AI note"
+  },
+  "ai_note_max_words": 14,
+  "next_action_by_kind": {
+    "gst_registrations": "Check {gstin} on services.gst.gov.in.",
+    "gst_status": "Check {gstin} on services.gst.gov.in.",
+    "pan": "",
+    "directors": "",
+    "default": ""
+  },
+  "site_names": {
+    "tofler.in": "Tofler",
+    "zaubacorp.com": "Zauba",
+    "instafinancials.com": "InstaFinancials",
+    "gleif.org": "GLEIF",
+    "api.gleif.org": "GLEIF",
+    "knowyourgst.com": "KnowYourGST",
+    "qorpiq.com": "Qorpiq",
+    "nseindia.com": "NSE",
+    "nsearchives.nseindia.com": "NSE",
+    "bseindia.com": "BSE",
+    "credhive.in": "Credhive",
+    "business-standard.com": "Business Standard",
+    "economictimes.indiatimes.com": "Economic Times",
+    "livemint.com": "Mint",
+    "tradeindia.com": "TradeIndia",
+    "microvistatech.com": "Microvista",
+    "probe42.in": "Probe42",
+    "linkedin.com": "LinkedIn",
+    "facebook.com": "Facebook",
+    "x.com": "X",
+    "twitter.com": "X",
+    "instagram.com": "Instagram",
+    "youtube.com": "YouTube",
+    "indiamart.com": "IndiaMART",
+    "amazon.in": "Amazon",
+    "flipkart.com": "Flipkart"
+  },
+  "tool_note_tests": [
+    7,
+    12
+  ]
+}

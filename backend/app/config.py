@@ -25,14 +25,17 @@ class Settings(BaseSettings):
     claude_aux_model: str = "claude-haiku-5-5"  # text-only calls: table notes, explanation, Probe42 summary (cheapest tier)
     claude_research_effort: str = "medium"  # low | medium | high | xhigh | max: the main output-token lever
     claude_aux_effort: str = "low"
-    claude_max_searches_per_agent: int = 4  # web_search max_uses per agent run
-    claude_max_fetches_per_agent: int = 4  # web_fetch max_uses per agent run
-    claude_fetch_max_content_tokens: int = 6000  # cap on page tokens a single web_fetch can put in context
+    findings_ttl_days: int = 30  # findings younger than this are reused from data/findings/<CIN>/; only unresolved tests are researched again
+    findings_reuse: bool = True
+    claude_max_searches_per_agent: int = 8  # web_search max_uses per agent run
+    claude_max_fetches_per_agent: int = 6  # web_fetch max_uses per agent run
+    claude_fetch_max_content_tokens: int = 10000  # cap on page tokens a single web_fetch can put in context
     claude_max_tokens: int = 16000  # includes thinking + dynamic-filter code: 4000 truncated Haiku answers in the first live run
     claude_aux_max_tokens: int = 8000
     claude_max_continuations: int = 4  # pause_turn resumptions per agent run
     registry_gate: bool = True  # verify CIN <-> name from public registry pages (no model) before any paid search
     claude_local_cache: bool = True  # identical research request within search_cache_ttl_seconds -> no API call
+    claude_record_raw: bool = False  # keep each agent's raw web_search / web_fetch results on the result (only scripts/record_fixture.py sets it)
     claude_web_search_usd_per_1k: float = 10.0  # for the cost estimate only: confirm against current Anthropic pricing
     token_log_enabled: bool = True
     token_log_path: str = ""  # default: <data_dir>/logs/token_usage.xlsx
@@ -70,13 +73,14 @@ class Settings(BaseSettings):
 
     data_dir: Path = Path("./data")
     config_dir: Path = Path("./config")
-    execution_mode: str = "replay"  # live | replay
+    execution_mode: str = "replay"  # live | replay | replay_fixture (a recorded live run from REPLAY_FIXTURE_DIR, zero API calls)
+    replay_fixture_dir: Path = Path("./tests/fixtures")  # <CIN>.json files written by scripts/record_fixture.py
 
     search_cache_enabled: bool = True
     search_cache_ttl_seconds: int = 86400
     check_citation_links: bool = True  # drop cited pages whose website does not exist (DNS failure) or that return 404/410
     citation_link_timeout_seconds: float = 6.0
-    llm_judge: bool = True  # the notes call also scores how far the cited sites agree on rows worded differently (directors, GSTINs, address, dates)
+    llm_judge: bool = False  # retired: the model never scores. Scores come from evidence levels (services/oem_scoring.py)
     llm_notes: bool = True  # one model call after scoring that writes the table's Notes column from the cited sources (template notes if it fails)
     llm_explanation: bool = True  # false: skip the recommendation-agent call (one fewer model round trip); the template text is used
     agent_timeout_seconds: int = 180  # per agent (agents run independently)
@@ -86,15 +90,20 @@ class Settings(BaseSettings):
     enable_excel_export: bool = True
     human_approval_required: bool = True
     allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    # API access: every endpoint except /api/v1/health and the /ui page needs the X-API-Key header when APP_API_KEY is set.
+    # Blank = open API (local development only; the backend logs a warning at start-up).
+    app_api_key: str = ""
+    app_runs_per_hour: int = 20  # per API key: runs / level-2 analyses that spend API credit, in any rolling hour
+    claude_max_usd_per_run: float = 2.0  # estimated Claude spend after which a run starts no further agents (0 = no ceiling)
     # Demo-only officer authorisation: "officer_id:token,officer_id2:token2". NOT production identity management.
     demo_officers: str = "officer1:demo-officer-token"
     log_level: str = "INFO"
 
     @model_validator(mode="after")
     def _resolve(self) -> "Settings":
-        if self.execution_mode not in ("live", "replay"):
-            raise ValueError("EXECUTION_MODE must be 'live' or 'replay'")
-        for name in ("data_dir", "config_dir", "company_db_dir"):
+        if self.execution_mode not in ("live", "replay", "replay_fixture"):
+            raise ValueError("EXECUTION_MODE must be 'live', 'replay' or 'replay_fixture'")
+        for name in ("data_dir", "config_dir", "company_db_dir", "replay_fixture_dir"):
             p = getattr(self, name)
             if not p.is_absolute():
                 setattr(self, name, (ROOT / p).resolve())

@@ -51,6 +51,23 @@ def compare_identifier(submitted: Any, observed: Any) -> dict:
     return _result("MISMATCHED", "Identifiers differ (exact match required).", 0)
 
 
+_LEGAL_WORDS = {"PRIVATE", "PVT", "LIMITED", "LTD", "PUBLIC", "LLP", "COMPANY", "CO", "AND", "THE", "OF", "CORPORATION", "CORP", "INC"}
+
+
+def _distinct(name: str) -> list[str]:
+    return [t for t in name.upper().split() if t not in _LEGAL_WORDS]
+
+
+def _is_shortened_form(a: str, b: str) -> bool:
+    """'Samsung India Pvt Ltd' is a shortened form of 'Samsung India Electronics Private Limited': every distinctive word of the
+    shorter name is in the longer one (a word may differ by a letter or two). Legal suffixes are ignored. A single short word never counts."""
+    ta, tb = _distinct(a), _distinct(b)
+    short, long_ = (ta, tb) if len(ta) <= len(tb) else (tb, ta)
+    if not short or (len(short) == 1 and len(short[0]) < 5):
+        return False
+    return all(any(w == x or fuzz.ratio(w, x) >= 88 for x in long_) for w in short)
+
+
 def compare_name(submitted: Any, observed: Any, cfg: MatcherConfig | None = None) -> dict:
     cfg = cfg or MatcherConfig()
     if not submitted or not observed:
@@ -61,6 +78,8 @@ def compare_name(submitted: Any, observed: Any, cfg: MatcherConfig | None = None
     score = fuzz.token_sort_ratio(a, b)
     if score >= cfg.name_match:
         return _result("MATCHED", f"Names are near-identical (similarity {score:.0f}).", score)
+    if _is_shortened_form(a, b):
+        return _result("MATCHED", "One name is a shortened form of the other (every distinctive word of the shorter name is in the longer one).", max(score, 90))
     if score >= cfg.name_partial:
         return _result("PARTIALLY_MATCHED", f"Names are similar (similarity {score:.0f}); entity identity needs confirmation.", score)
     return _result("MISMATCHED", f"Names are different (similarity {score:.0f}); treated as a different entity.", score)

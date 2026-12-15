@@ -63,4 +63,5 @@ class Evidence(BaseModel):
     reason: str = ""
     is_synthetic: bool = False
     official_portal_url: str | None = None  # manual-verification portal, NOT a supporting citation
+    direction: str | None = None  # layer.* / pn3.* findings: "upstream" (owns the bidder) or "downstream" (the bidder's own subsidiary / JV)
     rule_ids: list[str] = Field(default_factory=list)

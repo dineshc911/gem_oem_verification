@@ -7,7 +7,6 @@ from urllib.parse import urlparse
 from ..schemas.evidence import Evidence
 
 OFFICIAL_PORTALS = {
-    "mca": "https://www.mca.gov.in/content/mca/global/en/mca/master-data/MDS.html",
     "gst": "https://services.gst.gov.in/services/searchtp",
     "gleif": "https://search.gleif.org/",
     "dpiit": "https://www.dpiit.gov.in/",

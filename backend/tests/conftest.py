@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -6,6 +7,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
+os.chdir(ROOT.parent)  # some tests use paths such as backend/demo_cases relative to the folder that holds backend/ and frontend/
 
 
 @pytest.fixture
@@ -36,3 +38,17 @@ def client(settings):
 
 
 OFFICER = {"X-Officer-Id": "officer1", "X-Officer-Token": "demo-officer-token"}
+
+
+@pytest.fixture(autouse=True)
+def _no_free_tool_network(monkeypatch):
+    """Unit tests never reach the internet: the free tools (GLEIF, RDAP) answer 'unavailable' unless a test replaces them."""
+    from backend.app.services import gleif_lookup, rdap_lookup
+
+    async def gleif(cin, client=None):
+        return {"status": "unavailable", "url": gleif_lookup.api_url(cin)}
+
+    async def rdap(site, client=None):
+        return {"status": "unavailable", "url": rdap_lookup.BASE + site, "domain": site}
+    monkeypatch.setattr(gleif_lookup, "lookup", gleif)
+    monkeypatch.setattr(rdap_lookup, "lookup", rdap)

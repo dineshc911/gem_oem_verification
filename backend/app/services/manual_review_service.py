@@ -9,7 +9,7 @@ from ..schemas.verification import ManualEvidenceSubmission, ManualTask
 from ..services.citation_validator import OFFICIAL_PORTALS
 from ..utils.exceptions import AppError, NotFound
 
-PORTAL_BY_FIELD = (("mca", "mca"), ("cin", "mca"), ("director", "mca"), ("gst", "gst"), ("gleif", "gleif"),
+PORTAL_BY_FIELD = (("mca", "gleif"), ("cin", "gleif"), ("director", "gleif"), ("gst", "gst"), ("gleif", "gleif"),
                    ("lei", "gleif"), ("dpiit", "dpiit"), ("certificate", "bis"))
 
 

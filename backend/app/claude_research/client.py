@@ -49,6 +49,9 @@ class ResearchResult:
     cost_usd: float = 0.0
     stop_reason: str | None = None
     from_cache: bool = False
+    queries: list[str] = field(default_factory=list)  # web_search queries the model issued
+    fetched: list[str] = field(default_factory=list)  # web_fetch URLs the model requested
+    raw_blocks: list = field(default_factory=list)  # tool results, kept only when CLAUDE_RECORD_RAW=true (scripts/record_fixture.py)
 
 
 def _walk_urls(obj, out: set[str]) -> None:
@@ -61,6 +64,19 @@ def _walk_urls(obj, out: set[str]) -> None:
     elif isinstance(obj, list):
         for v in obj:
             _walk_urls(v, out)
+
+
+def _tool_inputs(content, res) -> None:
+    """Record the web_search queries and web_fetch URLs the model asked for (server_tool_use blocks), for the run's event log."""
+    for b in content or []:
+        d = b if isinstance(b, dict) else (b.model_dump(mode="json") if hasattr(b, "model_dump") else {})
+        if d.get("type") != "server_tool_use":
+            continue
+        inp = d.get("input") or {}
+        if d.get("name") == "web_search" and inp.get("query"):
+            res.queries.append(str(inp["query"])[:200])
+        elif d.get("name") == "web_fetch" and inp.get("url"):
+            res.fetched.append(str(inp["url"])[:300])
 
 
 def collect_urls(content) -> set[str]:
@@ -105,6 +121,11 @@ class ClaudeResearch:
         self.totals = {"prompt_tokens": 0, "output_tokens": 0, "cache_write_tokens": 0, "cache_read_tokens": 0, "web_searches": 0,
                        "web_fetches": 0, "estimated_cost_usd": 0.0, "claude_calls": 0}
         self._cache_dir = Path(settings.data_dir) / "cache" / "claude"
+
+    def over_budget(self) -> bool:
+        """True once this run's estimated Claude spend reached CLAUDE_MAX_USD_PER_RUN (0 = no ceiling)."""
+        cap = float(getattr(self.s, "claude_max_usd_per_run", 0) or 0)
+        return cap > 0 and self.totals["estimated_cost_usd"] >= cap
 
     def configured(self) -> bool:
         return bool(self.s.anthropic_api_key)
@@ -181,17 +202,23 @@ class ClaudeResearch:
         if hit:
             await self.tlog.arecord({"application_id": app_id, "run_id": run_id, "agent": agent, "purpose": "research", "model": model, "turn": 0,
                                      "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "stop_reason": "local_cache", "local_cache_hit": "yes"})
-            return ResearchResult(text=hit["text"], urls=set(hit["urls"]), from_cache=True, stop_reason="local_cache")
+            return ResearchResult(text=hit["text"], urls=set(hit["urls"]), from_cache=True, stop_reason="local_cache", queries=hit.get("queries", []), fetched=hit.get("fetched", []))
         res = ResearchResult()
         kw = {**self._base(model, s.claude_research_effort, system, s.claude_max_tokens), "tools": self.web_tools()}
         messages = [{"role": "user", "content": user}]
         for turn in range(1, s.claude_max_continuations + 2):
+            if self.over_budget():  # the run's cost ceiling was reached (by this or another agent): no further API call
+                raise ClaudeError("COST_CEILING")
             msg, u, cost = await self._call({**kw, "messages": messages}, agent=agent, purpose="research", turn=turn, app_id=app_id, run_id=run_id)
             res.turns, res.stop_reason = turn, msg.stop_reason
             res.input_tokens += u["input_tokens"]; res.output_tokens += u["output_tokens"]  # noqa: E702
             res.cache_write_tokens += u["cache_write_tokens"]; res.cache_read_tokens += u["cache_read_tokens"]  # noqa: E702
             res.searches += u["web_searches"]; res.fetches += u["web_fetches"]; res.cost_usd += cost  # noqa: E702
             res.urls |= collect_urls(msg.content)
+            _tool_inputs(msg.content, res)
+            if getattr(s, "claude_record_raw", False):
+                res.raw_blocks += [b.model_dump(mode="json") if hasattr(b, "model_dump") else b for b in msg.content
+                                   if "tool" in str(getattr(b, "type", "") or (b.get("type") if isinstance(b, dict) else ""))]
             if on_turn:
                 on_turn(res)
             if msg.stop_reason == "pause_turn":  # a server tool loop hit its iteration limit: send the turn back to continue it
@@ -206,7 +233,7 @@ class ClaudeResearch:
         if not res.text:
             raise ClaudeError("EMPTY_ANSWER" if res.stop_reason != "pause_turn" else "CONTINUATION_LIMIT")
         if res.stop_reason == "end_turn":  # a truncated (max_tokens) answer is not cached
-            self._cache_put(ckey, {"text": res.text, "urls": sorted(res.urls)})
+            self._cache_put(ckey, {"text": res.text, "urls": sorted(res.urls), "queries": res.queries, "fetched": res.fetched})
         return res
 
     # ------------------------------------------------------------------ plain text (no tools): notes, explanation, summaries

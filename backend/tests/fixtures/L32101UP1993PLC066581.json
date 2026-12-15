@@ -1,0 +1,78 @@
+{
+ "version": 2,
+ "cin": "L32101UP1993PLC066581",
+ "name": "DIXON TECHNOLOGIES (INDIA) LIMITED",
+ "note": "Hand-assembled from the figures of one real Dixon run (not a recording): land-border tests only. Company data lives only under tests/.",
+ "form": {
+  "applicant": {
+   "name": "DIXON TECHNOLOGIES (INDIA) LIMITED",
+   "cin": "L32101UP1993PLC066581",
+   "directors": []
+  },
+  "holders": [],
+  "entities": [],
+  "docs": {}
+ },
+ "pre_agent_evidence": [
+  {
+   "field_name": "gleif.lookup",
+   "observed_value": "found",
+   "source_name": "GLEIF",
+   "source_url": "https://api.gleif.org/api/v1/lei-records/X",
+   "provider_name": "gleif",
+   "access_status": "ACCESSIBLE",
+   "source_type": "gleif",
+   "reason": ""
+  },
+  {
+   "field_name": "gleif.jurisdiction",
+   "observed_value": "IN",
+   "source_name": "GLEIF",
+   "source_url": "https://api.gleif.org/api/v1/lei-records/X",
+   "provider_name": "gleif",
+   "access_status": "ACCESSIBLE",
+   "source_type": "gleif",
+   "reason": ""
+  },
+  {
+   "field_name": "gleif.parent.exception",
+   "observed_value": "reporting exception",
+   "source_name": "GLEIF",
+   "source_url": "https://api.gleif.org/api/v1/lei-records/X/direct-parent-reporting-exception",
+   "provider_name": "gleif",
+   "access_status": "ACCESSIBLE",
+   "source_type": "gleif",
+   "reason": ""
+  },
+  {
+   "field_name": "applicant.cin",
+   "observed_value": "L32101UP1993PLC066581",
+   "source_name": "GLEIF",
+   "source_url": "https://api.gleif.org/api/v1/lei-records/X",
+   "provider_name": "gleif",
+   "access_status": "ACCESSIBLE",
+   "source_type": "gleif",
+   "reason": ""
+  }
+ ],
+ "agents": {
+  "ownership": {
+   "text": "{\"findings\": [{\"field_name\": \"parent.country\", \"submitted_value\": null, \"observed_value\": \"none\", \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": \"The company does not have any holding company.\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"parent.country\", \"submitted_value\": null, \"observed_value\": \"none\", \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": \"No holding company; promoters are individuals and family trusts.\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:promoters@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 28.5, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:promoters@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 28.498, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:fii_fpi@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 18.96, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:fii_fpi@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 18.96, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:mutual_funds@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 19.26, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:mutual_funds@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 19.26, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:other_dii@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 9.45, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:other_dii@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 9.45, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:retail_and_others@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 23.83, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:retail_and_others@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 23.83, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:PSV Family Trust@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 15.54, \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": \"PSV Family Trust 15.54%\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.pct:PSV Family Trust@DIXON TECHNOLOGIES (INDIA) LIMITED\", \"submitted_value\": null, \"observed_value\": 15.54, \"source_name\": \"trendlyne.com\", \"source_url\": \"https://trendlyne.com/equity/share-holding/DIXON/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": null, \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"holder.country:PSV Family Trust\", \"submitted_value\": null, \"observed_value\": \"India\", \"source_name\": \"www.screener.in\", \"source_url\": \"https://www.screener.in/company/DIXON/consolidated/\", \"source_type\": \"registry_aggregator\", \"evidence_excerpt\": \"Indian family trust (promoter group)\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}]}",
+   "urls": [
+    "https://trendlyne.com/equity/share-holding/DIXON/",
+    "https://www.screener.in/company/DIXON/consolidated/"
+   ]
+  },
+  "control": {
+   "text": "{\"findings\": [{\"field_name\": \"pn3.country\", \"submitted_value\": null, \"observed_value\": \"China\", \"source_name\": \"www.business-standard.com\", \"source_url\": \"https://www.business-standard.com/industry/news/dixon-vivo-venture-gets-govt-nod\", \"source_type\": \"news\", \"evidence_excerpt\": \"Dixon-Vivo venture gets Press Note 3 nod\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\", \"direction\": \"downstream\"}, {\"field_name\": \"layer.country:Vivo Mobile India Private Limited\", \"submitted_value\": null, \"observed_value\": \"China\", \"source_name\": \"www.business-standard.com\", \"source_url\": \"https://www.business-standard.com/industry/news/dixon-vivo-venture-gets-govt-nod\", \"source_type\": \"news\", \"evidence_excerpt\": \"Dixon to hold 51% in the Vivo JV\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\", \"direction\": \"downstream\"}, {\"field_name\": \"layer.country:HKC JV partner\", \"submitted_value\": null, \"observed_value\": \"Hong Kong\", \"source_name\": \"www.business-standard.com\", \"source_url\": \"https://www.business-standard.com/industry/news/dixon-hkc-jv\", \"source_type\": \"news\", \"evidence_excerpt\": \"Dixon holds the majority in the HKC JV\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\", \"direction\": \"downstream\"}, {\"field_name\": \"business.nature\", \"submitted_value\": null, \"observed_value\": \"manufacturer: 7 plants\", \"source_name\": \"nsearchives.nseindia.com\", \"source_url\": \"https://nsearchives.nseindia.com/annual_reports/dixon-brsr.pdf\", \"source_type\": \"regulatory_filing\", \"evidence_excerpt\": \"BRSR: number of plants 7\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"business.nature\", \"submitted_value\": null, \"observed_value\": \"manufacturer: manufacturing facilities\", \"source_name\": \"dixoninfo.com\", \"source_url\": \"https://dixoninfo.com/manufacturing\", \"source_type\": \"company_website\", \"evidence_excerpt\": \"Our manufacturing facilities\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"control.appointer_country\", \"submitted_value\": null, \"observed_value\": \"India\", \"source_name\": \"dixoninfo.com\", \"source_url\": \"https://dixoninfo.com/board-of-directors\", \"source_type\": \"company_website\", \"evidence_excerpt\": \"Chairman and Managing Director is a promoter\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}, {\"field_name\": \"control.appointer_country\", \"submitted_value\": null, \"observed_value\": \"India\", \"source_name\": \"nsearchives.nseindia.com\", \"source_url\": \"https://nsearchives.nseindia.com/annual_reports/dixon-brsr.pdf\", \"source_type\": \"regulatory_filing\", \"evidence_excerpt\": \"Promoters appoint the board; largest holder group Indian promoters\", \"access_status\": \"ACCESSIBLE\", \"reason\": \"\"}]}",
+   "urls": [
+    "https://dixoninfo.com/board-of-directors",
+    "https://dixoninfo.com/manufacturing",
+    "https://nsearchives.nseindia.com/annual_reports/dixon-brsr.pdf",
+    "https://www.business-standard.com/industry/news/dixon-hkc-jv",
+    "https://www.business-standard.com/industry/news/dixon-vivo-venture-gets-govt-nod"
+   ]
+  }
+ },
+ "link_check": []
+}

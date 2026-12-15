@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from ..agents.verification_agent import VerificationAgent
 from ..clients.claude_client import ClaudeClient
 from ..clients.probe42_client import Probe42Client
-from ..dependencies import Container, container
+from ..dependencies import Container, container, spend
 from ..schemas.request import CompanyVerificationRequest
 from ..schemas.response import VerificationAccepted, VerificationResult
 from ..utils.exceptions import NotFound
@@ -55,7 +55,7 @@ async def _run(agent: VerificationAgent, c: Container, vid: str, name: str, cin:
     _save(c, vid, json.loads(mask_text_pans(json.dumps(res, default=str))))
 
 
-@router.post("/company", status_code=202, response_model=VerificationAccepted)
+@router.post("/company", status_code=202, response_model=VerificationAccepted, dependencies=[Depends(spend)])
 async def start(body: CompanyVerificationRequest, request: Request, bg: BackgroundTasks, c: Container = Depends(container)):
     vid = new_id()
     _save(c, vid, {"verification_id": vid, "state": "RUNNING"})

@@ -1,0 +1,663 @@
+[
+  {
+    "no": 1,
+    "id": "t01",
+    "section": "Land border",
+    "test": "12(a) Place of incorporation",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "Confirm the CIN/LLPIN is Indian and the registered jurisdiction is India",
+    "where_to_check": [
+      "https://search.gleif.org",
+      "https://www.zaubacorp.com",
+      "https://www.tofler.in"
+    ],
+    "pass_when": "An Indian CIN/LLPIN resolves to this company on GLEIF, address in India.",
+    "hard_flag_when": "The bidder itself is registered in China/HK, Pakistan, Bangladesh, Nepal, Bhutan, Myanmar or Afghanistan (no Indian CIN, foreign registration only).",
+    "unresolved_when": "CIN cannot be found on any source.",
+    "agent_steps": "1. Read the CIN/LLPIN given. An Indian CIN is 21 chars (L/U + 5-digit NIC + 2-letter state + year + PLC/PTC/FTC/GOI/... + 6 digits); LLPIN is AAA-9999.\n2. web_search: \"<CIN>\" and \"<company name> CIN\". web_fetch the GLEIF record (api.gleif.org/api/v1/lei-records?filter[entity.registeredAs]=<CIN>) and one company-data page (Tofler/Zauba).\n3. Confirm legal jurisdiction = IN and registered address in India.",
+    "search_queries": [
+      "\"{cin}\"",
+      "\"{name}\" CIN",
+      "{name} GLEIF LEI"
+    ],
+    "pitfalls": "Do not confuse with a different company that has a similar name; always match by CIN.",
+    "social": false
+  },
+  {
+    "no": 2,
+    "id": "t02",
+    "section": "Land border",
+    "test": "12(b) Parent company",
+    "marks": 8,
+    "critical": true,
+    "what_to_check": "Find the immediate holding company and its country; check 'FTC' in the CIN but do not rely on it",
+    "where_to_check": [
+      "https://search.gleif.org (direct parent)",
+      "https://www.tofler.in",
+      "https://www.zaubacorp.com",
+      "company annual report"
+    ],
+    "pass_when": "No holding company, or the holding company is incorporated outside the land-border countries (e.g. USA, Korea, Japan, Taiwan, Singapore, UAE, EU) AND its own parent is also outside them (check test 3).",
+    "hard_flag_when": "The holding company (>50%) is incorporated in a land-border country. Hong Kong counts as China.",
+    "unresolved_when": "No source names the holding company and shareholding is not visible.",
+    "agent_steps": "1. Find who holds more than 50% (the holding company). Sources: GLEIF 'direct-parent' relationship, Tofler/Zauba 'holding company', annual report 'holding company' note.\n2. Record the parent's name and its country of incorporation. If the country is unclear, look the parent up in its home registry or GLEIF.\n3. Note 'FTC' in the CIN as a strong hint of a foreign parent, but 'PTC'/'PLC' companies can also be foreign-owned - never clear a company on the CIN alone.",
+    "search_queries": [
+      "\"{name}\" holding company",
+      "\"{name}\" subsidiary of",
+      "\"{name}\" parent company",
+      "{name} GLEIF parent"
+    ],
+    "pitfalls": "GLEIF 'reporting exception' means the parent was not reported - it is not proof of no parent.\nTaiwan is not treated as China for this test.",
+    "social": false
+  },
+  {
+    "no": 3,
+    "id": "t03",
+    "section": "Land border",
+    "test": "12(c) Control through layers",
+    "marks": 8,
+    "critical": true,
+    "what_to_check": "Trace every shareholder layer up to the ultimate parent; search for JV, stake-sale and acquisition news",
+    "where_to_check": [
+      "https://search.gleif.org (ultimate parent)",
+      "https://www.e-services.cr.gov.hk (Hong Kong registry)",
+      "https://www.gsxt.gov.cn (China registry)",
+      "https://www.bizfile.gov.sg (Singapore ACRA)",
+      "law-firm deal notes (AZB, Khaitan, CAM)",
+      "https://economictimes.indiatimes.com",
+      "https://www.business-standard.com"
+    ],
+    "pass_when": "Every layer up to the ultimate controller is outside the land-border countries, or land-border entities together hold well under 25% with no control rights.",
+    "hard_flag_when": "Any layer that controls the bidder (majority, or a large block such as 26-49% in a JV, or control by agreement) is in a land-border country.",
+    "unresolved_when": "The chain stops at an offshore vehicle whose owners cannot be identified.",
+    "agent_steps": "1. Starting from the parent (test 2) or the largest shareholders (test 8), go up layer by layer until you reach a listed company, a government or a natural person.\n2. For each layer, record entity, country, % held. Look up Singapore, Mauritius, BVI, Cayman, Netherlands entities - they are often holding vehicles for Chinese groups.\n3. Search news and law-firm deal announcements for JV, stake purchase, acquisition, 'Chinese partner', 'Press Note 3 approval' - a PN3 approval itself proves a land-border investor exists.\n4. Check any brand group affiliation (e.g. the Indian company of a Chinese phone brand).",
+    "search_queries": [
+      "\"{name}\" joint venture",
+      "\"{name}\" stake acquire",
+      "\"{name}\" Chinese",
+      "\"{name}\" Press Note 3",
+      "\"{name}\" Hong Kong",
+      "{parent} ultimate parent"
+    ],
+    "pitfalls": "An Indian-only board or Indian factories do not cure foreign control.\nA PN3 (FDI) approval is NOT the DPIIT procurement registration.",
+    "social": false
+  },
+  {
+    "no": 4,
+    "id": "t04",
+    "section": "Land border",
+    "test": "12(e) Agent (para 14)",
+    "marks": 8,
+    "critical": true,
+    "what_to_check": "Is the seller a manufacturer or a trader? Country of origin of the product offered; import records of finished goods from China/HK",
+    "where_to_check": [
+      "https://gem.gov.in (product country of origin)",
+      "https://services.gst.gov.in/services/searchtp (nature of business)",
+      "https://www.volza.com",
+      "https://panjiva.com",
+      "company website product pages"
+    ],
+    "pass_when": "Seller manufactures or substantially converts goods in India (buying components from China is allowed - para 14 Note ii), or resells finished goods not made by a land-border entity.",
+    "hard_flag_when": "Seller procures and supplies finished goods made by an entity in a land-border country (para 14 Note i) - whatever its contract says.",
+    "unresolved_when": "Cannot tell if the seller manufactures or trades, or the origin of the finished goods is unknown.",
+    "agent_steps": "1. Decide whether the seller manufactures or trades: NIC code from the CIN and company-data pages, GST 'nature of business' (Factory/Manufacturing vs Wholesale/Retail/Import), website, news about plants.\n2. For the product category being offered on GeM, find its country of origin (GeM listing, product page, packaging/BIS registration, importer details).\n3. If the seller trades, check if it imports finished goods from China/HK entities: trade-data sites, related-party purchase notes in annual reports, 'authorised distributor of <Chinese brand>'.",
+    "search_queries": [
+      "\"{name}\" manufacturing plant",
+      "\"{name}\" distributor",
+      "\"{name}\" import from China",
+      "\"{name}\" authorised distributor",
+      "{product} country of origin {brand}"
+    ],
+    "pitfalls": "Judge per product: a manufacturer can still resell some imported finished goods.\n'Assembled in India' from imported knocked-down kits may need manual review.",
+    "social": false
+  },
+  {
+    "no": 5,
+    "id": "t05",
+    "section": "Land border",
+    "test": "12(f) Natural person citizen",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Only for proprietor/individual bidders: nationality from PAN/passport/declaration",
+    "where_to_check": [
+      "https://gem.gov.in (seller profile)",
+      "seller declaration"
+    ],
+    "pass_when": "Bidder is a company/LLP (mark Not applicable), or the individual is an Indian (or other non-land-border) citizen.",
+    "hard_flag_when": "The individual bidder is a citizen of a land-border country.",
+    "unresolved_when": "Individual bidder and nationality not established.",
+    "agent_steps": "1. Only if the bidder is an individual / proprietorship / partner bidding in own name.\n2. Use the seller's declaration and KYC (PAN, passport). Web search can only support this.",
+    "search_queries": [
+      "\"{name}\" proprietor"
+    ],
+    "pitfalls": "A foreign director of a company does not trigger this test; that belongs to tests 9 and 11.",
+    "social": false
+  },
+  {
+    "no": 6,
+    "id": "t06",
+    "section": "Land border",
+    "test": "12(g) Consortium / JV member",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "List the members of the bidding consortium and run the land-border tests on each",
+    "where_to_check": [
+      "bid / consortium agreement"
+    ],
+    "pass_when": "Bid is by a single entity (Not applicable), or no member is caught.",
+    "hard_flag_when": "Any member is caught by the land-border tests.",
+    "unresolved_when": "Consortium members are unknown.",
+    "agent_steps": "1. Only if the bid is by a consortium or JV. Get the list of members from the bid.\n2. Run tests 1-4 and 8-9 on every member.",
+    "search_queries": [
+      "\"{member}\" CIN",
+      "\"{member}\" parent company"
+    ],
+    "pitfalls": "The bidder's own subsidiaries or JVs it owns are not 'members' of the bid; they do not trigger this test.",
+    "social": false
+  },
+  {
+    "no": 7,
+    "id": "t07",
+    "section": "Land border",
+    "test": "Annexure III declaration",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Collect the seller's land-border undertaking and compare it with findings",
+    "where_to_check": [
+      "https://gem.gov.in (seller declaration)"
+    ],
+    "pass_when": "Declaration obtained and consistent with findings.",
+    "hard_flag_when": "Seller declared 'not from a land-border country' but a land-border test failed - flag for para 18 (debarment).",
+    "unresolved_when": "Declaration not available.",
+    "agent_steps": "1. Collect the seller's Annexure III land-border undertaking from GeM.\n2. Compare it with findings of tests 1-12.",
+    "search_queries": [],
+    "pitfalls": "The web cannot supply this; mark Unresolved rather than guess.",
+    "social": false
+  },
+  {
+    "no": 8,
+    "id": "t08",
+    "section": "Land border",
+    "test": "13(i)(a) Ownership above 25%",
+    "marks": 8,
+    "critical": true,
+    "what_to_check": "Get the shareholding pattern; add direct and indirect holdings; check the nationality of each large holder",
+    "where_to_check": [
+      "https://www.bseindia.com / https://www.nseindia.com (shareholding pattern, if listed)",
+      "https://www.tofler.in",
+      "deal news"
+    ],
+    "pass_when": "Land-border persons/entities together hold 25% or less of shares, capital AND profits.",
+    "hard_flag_when": "Land-border persons/entities together hold more than 25% of shares, capital or profits (including via compulsorily convertible instruments on conversion).",
+    "unresolved_when": "Shareholding cannot be found.",
+    "agent_steps": "1. Get shareholders holding 5% or more: listed shareholding pattern (BSE/NSE), annual report, Tofler/Zauba, deal news giving stake %.\n2. For each holder, identify its country (entity) or nationality (person). Add up all land-border holdings, direct and through intermediate entities ('alone or together').\n3. Compare the total with the threshold: >25% for company/LLP (test 10 for other entity types).",
+    "search_queries": [
+      "\"{name}\" shareholding pattern",
+      "\"{name}\" stake",
+      "\"{name}\" % stake",
+      "\"{name}\" investors"
+    ],
+    "pitfalls": "Check profit/economic entitlement too (e.g. convertible debentures giving economic value).\nShareholders filed under 'others' or 'body corporate' may be foreign - check each one.",
+    "social": false
+  },
+  {
+    "no": 9,
+    "id": "t09",
+    "section": "Land border",
+    "test": "13(i)(b) Control rights (SHA, board)",
+    "marks": 5,
+    "critical": false,
+    "what_to_check": "Board composition and director nationality; SHA, AoA, veto rights; foreign CEO/MD",
+    "where_to_check": [
+      "https://www.zaubacorp.com",
+      "company website leadership page",
+      "https://www.linkedin.com",
+      "news"
+    ],
+    "pass_when": "No land-border person can appoint the board majority or control management/policy.",
+    "hard_flag_when": "A land-border person/entity appoints the board majority or controls management by agreement or voting rights.",
+    "unresolved_when": "Board nationality and SHA terms cannot be confirmed.",
+    "agent_steps": "1. List current directors, MD/CEO and their nationality (DIN records, company site, LinkedIn, news).\n2. Search for shareholder agreements, affirmative/veto rights, board nomination rights given to a land-border investor.\n3. Note foreign CEO/MD appointed by the investor.",
+    "search_queries": [
+      "\"{name}\" board of directors",
+      "\"{name}\" CEO appointed",
+      "\"{name}\" shareholders agreement",
+      "\"{name}\" nominee director"
+    ],
+    "pitfalls": "Nominee/professional Indian directors are common in foreign subsidiaries; look at who appoints them, not their passports.",
+    "social": false
+  },
+  {
+    "no": 10,
+    "id": "t10",
+    "section": "Land border",
+    "test": "13(ii)/(iii)/(v) Threshold for entity type",
+    "marks": 1,
+    "critical": false,
+    "what_to_check": "Apply the right threshold: company/LLP >25%; partnership or AOP >15%; trust: author, trustee, beneficiaries >=15%",
+    "where_to_check": [
+      "partnership/trust deed"
+    ],
+    "pass_when": "Correct threshold applied (company/LLP >25%; partnership or AOP/BOI >15%; trust: author, trustees, beneficiaries with 15% or more, ultimate controller).",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Entity type unknown.",
+    "agent_steps": "1. Identify the entity type from the CIN/LLPIN or registration: company, LLP, partnership firm, AOP/BOI, trust.\n2. Apply the right threshold in tests 8-9.",
+    "search_queries": [],
+    "pitfalls": "Companies and LLPs get full marks here as Not applicable for the 15% rules.",
+    "social": false
+  },
+  {
+    "no": 11,
+    "id": "t11",
+    "section": "Land border",
+    "test": "13(iv) Senior managing official",
+    "marks": 1,
+    "critical": false,
+    "what_to_check": "If no beneficial owner is found, check the nationality of the senior managing official (MD/CEO)",
+    "where_to_check": [
+      "company website",
+      "https://www.linkedin.com"
+    ],
+    "pass_when": "Beneficial owner already identified (Not applicable), or the senior managing official is not a land-border citizen.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "No BO found and the senior official's nationality is unknown.",
+    "agent_steps": "1. Only if no beneficial owner was identified in tests 8-9.\n2. Find the senior managing official (MD/CEO/manager) and his/her nationality.",
+    "search_queries": [
+      "\"{name}\" managing director",
+      "\"{name}\" CEO"
+    ],
+    "pitfalls": "",
+    "social": false
+  },
+  {
+    "no": 12,
+    "id": "t12",
+    "section": "Land border",
+    "test": "SBO / BEN-2 and nationality",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Obtain the BEN-2 / register of significant beneficial owners and confirm each owner's nationality",
+    "where_to_check": [
+      "annual report"
+    ],
+    "pass_when": "SBO register obtained and nationalities confirmed.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "BEN-2 not available (common on free sources).",
+    "agent_steps": "1. Look for BEN-2 / register of significant beneficial owners (seller upload, annual report).\n2. Record each SBO and nationality; use it to confirm tests 8-9.",
+    "search_queries": [
+      "\"{name}\" significant beneficial owner"
+    ],
+    "pitfalls": "Not finding BEN-2 is not a failure; mark Unresolved and request it from the seller.",
+    "social": false
+  },
+  {
+    "no": 13,
+    "id": "t13",
+    "section": "Government records",
+    "test": "CIN / LLPIN format",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Decode the CIN: listed/unlisted, NIC code, state, year, PLC/PTC/FTC/GOI; flag FTC",
+    "where_to_check": [
+      "https://search.gleif.org"
+    ],
+    "pass_when": "Valid format and consistent with the company found.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Malformed CIN.",
+    "agent_steps": "1. Decode the CIN: 1st char L=listed/U=unlisted; next 5 = NIC industry code; 2 letters = state; 4 = year; 3 = type (PLC public, PTC private, FTC foreign-subsidiary private, FLC foreign-subsidiary public, GOI/SGC government, NPL section 8); last 6 = registration number.\n2. Check the NIC code roughly matches the business; note mismatches (often legacy from an old name).",
+    "search_queries": [],
+    "pitfalls": "FTC/FLC means foreign subsidiary - feed this into tests 2-3.",
+    "social": false
+  },
+  {
+    "no": 14,
+    "id": "t14",
+    "section": "Government records",
+    "test": "CIN on public record",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "The CIN appears on official and public company pages",
+    "where_to_check": [
+      "https://search.gleif.org",
+      "https://www.zaubacorp.com",
+      "https://www.tofler.in",
+      "https://www.thecompanycheck.com"
+    ],
+    "pass_when": "CIN found and maps to this company.",
+    "hard_flag_when": "CIN not found anywhere (possibly fake).",
+    "unresolved_when": "-",
+    "agent_steps": "1. web_search the exact CIN in quotes.\n2. Confirm it appears on at least one official (GLEIF) or two independent company-data pages for the same company.",
+    "search_queries": [
+      "\"{cin}\""
+    ],
+    "pitfalls": "",
+    "social": false
+  },
+  {
+    "no": 15,
+    "id": "t15",
+    "section": "Government records",
+    "test": "Registered name",
+    "marks": 4,
+    "critical": true,
+    "what_to_check": "Match the entered name with the registered name; check former names; beware look-alike names",
+    "where_to_check": [
+      "https://search.gleif.org",
+      "https://www.tofler.in"
+    ],
+    "pass_when": "Names match (allowing formatting differences) or match a documented former name.",
+    "hard_flag_when": "The CIN belongs to a different company name - possible impersonation.",
+    "unresolved_when": "Registered name not found.",
+    "agent_steps": "1. Compare the name entered by the seller with the registered name for that CIN (ignore case, punctuation, 'Pvt'/'Private', 'Ltd'/'Limited').\n2. Check former names (name history).",
+    "search_queries": [
+      "\"{cin}\" name",
+      "\"{name}\" formerly known as"
+    ],
+    "pitfalls": "Many companies share common words (e.g. 'Bhagwati', 'Shree'); always tie name to CIN.",
+    "social": false
+  },
+  {
+    "no": 16,
+    "id": "t16",
+    "section": "Government records",
+    "test": "Company status",
+    "marks": 6,
+    "critical": true,
+    "what_to_check": "Active / Strike-off / Under liquidation / CIRP",
+    "where_to_check": [
+      "https://search.gleif.org",
+      "https://ibbi.gov.in (insolvency)",
+      "https://www.zaubacorp.com"
+    ],
+    "pass_when": "Active.",
+    "hard_flag_when": "Struck off, under liquidation, dissolved or dormant.",
+    "unresolved_when": "Status not found.",
+    "agent_steps": "1. Find the current company status: Active, Strike off, Under process of striking off, Amalgamated, Dissolved, Under liquidation, Dormant.\n2. Check IBBI for CIRP/liquidation and news for insolvency.",
+    "search_queries": [
+      "\"{cin}\" status",
+      "\"{name}\" insolvency",
+      "\"{name}\" NCLT"
+    ],
+    "pitfalls": "'Active' on a third-party site may be stale - prefer GLEIF and note the date.",
+    "social": false
+  },
+  {
+    "no": 17,
+    "id": "t17",
+    "section": "Government records",
+    "test": "Incorporation date",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Date of registration; flag very new companies",
+    "where_to_check": [
+      "https://www.tofler.in",
+      "https://www.zaubacorp.com"
+    ],
+    "pass_when": "Date found and consistent.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Not found.",
+    "agent_steps": "1. Record the date of incorporation from two sources.\n2. Flag companies under 1 year old for extra review.",
+    "search_queries": [
+      "\"{cin}\" incorporation date"
+    ],
+    "pitfalls": "A 'founded' year on a website can differ from the incorporation date after a rename or reorganisation - note, don't fail.",
+    "social": false
+  },
+  {
+    "no": 18,
+    "id": "t18",
+    "section": "Government records",
+    "test": "Registered office",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Registered address; compare with GST principal place",
+    "where_to_check": [
+      "https://search.gleif.org",
+      "https://services.gst.gov.in/services/searchtp"
+    ],
+    "pass_when": "Address found and consistent with the ROC state.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Not found.",
+    "agent_steps": "1. Record the registered office address (GLEIF).\n2. Compare with GST principal place and website address; note mismatches.",
+    "search_queries": [
+      "\"{name}\" registered office"
+    ],
+    "pitfalls": "",
+    "social": false
+  },
+  {
+    "no": 19,
+    "id": "t19",
+    "section": "Government records",
+    "test": "GST registrations",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "Every GSTIN under the company's PAN, with its state",
+    "where_to_check": [
+      "https://services.gst.gov.in/services/searchtpbypan",
+      "https://www.knowyourgst.com"
+    ],
+    "pass_when": "At least one GSTIN found under the company's PAN.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "No GSTIN found.",
+    "agent_steps": "1. Get the PAN (from any GSTIN, chars 3-12) and list all GSTINs under that PAN with state code and registration date.",
+    "search_queries": [
+      "\"{pan}\" GSTIN",
+      "\"{name}\" GSTIN"
+    ],
+    "pitfalls": "GSTN portal searches need a captcha; third-party mirrors (KnowYourGST etc.) count as one secondary source.",
+    "social": false
+  },
+  {
+    "no": 20,
+    "id": "t20",
+    "section": "Government records",
+    "test": "GST status",
+    "marks": 5,
+    "critical": true,
+    "what_to_check": "Active or cancelled in each state; return filing status",
+    "where_to_check": [
+      "https://services.gst.gov.in/services/searchtp"
+    ],
+    "pass_when": "GSTIN for the supplying state is Active.",
+    "hard_flag_when": "All GSTINs are cancelled or suspended.",
+    "unresolved_when": "Status not visible on any source.",
+    "agent_steps": "1. For each GSTIN, get status (Active/Cancelled/Suspended) and, if possible, last return filed.",
+    "search_queries": [
+      "\"{gstin}\" status"
+    ],
+    "pitfalls": "A cancelled GSTIN in one state is not a failure if others are active; note it.",
+    "social": false
+  },
+  {
+    "no": 21,
+    "id": "t21",
+    "section": "Government records",
+    "test": "Company PAN",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "PAN = characters 3-12 of the GSTIN; same across all GSTINs; 4th letter 'C' for a company",
+    "where_to_check": [
+      "https://services.gst.gov.in/services/searchtpbypan"
+    ],
+    "pass_when": "Same PAN across all GSTINs and type letter matches.",
+    "hard_flag_when": "PANs differ across GSTINs claimed for this company.",
+    "unresolved_when": "No GSTIN available.",
+    "agent_steps": "1. Extract PAN from each GSTIN (characters 3-12).\n2. Check all are identical and the 4th character is 'C' (company), 'F' (firm/LLP), 'P' (individual) as expected for the entity type.",
+    "search_queries": [],
+    "pitfalls": "Old GST records may show a different legal form; note it.",
+    "social": false
+  },
+  {
+    "no": 22,
+    "id": "t22",
+    "section": "Government records",
+    "test": "Directors on record",
+    "marks": 4,
+    "critical": false,
+    "what_to_check": "Current directors and DINs; disqualified directors; count matches across sources",
+    "where_to_check": [
+      "https://www.zaubacorp.com",
+      "https://www.tofler.in"
+    ],
+    "pass_when": "Directors found and consistent.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "No director list found.",
+    "agent_steps": "1. List current directors with DIN and appointment date from two company-data sites.\n2. Compare counts across sources; flag disqualified directors and recent mass changes.",
+    "search_queries": [
+      "\"{cin}\" directors",
+      "\"{name}\" director DIN"
+    ],
+    "pitfalls": "Feed nationality findings into tests 9 and 11.",
+    "social": false
+  },
+  {
+    "no": 23,
+    "id": "t23",
+    "section": "Business and digital",
+    "test": "Official website",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "Website exists, names the company and CIN; domain age",
+    "where_to_check": [
+      "company website",
+      "https://lookup.icann.org (WHOIS/RDAP)"
+    ],
+    "pass_when": "Own website found that names the company.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "No website found.",
+    "agent_steps": "1. Find the official website (search, GLEIF, LinkedIn). web_fetch it.\n2. Check it names the legal entity (and ideally CIN) and fits the business. Check domain age via RDAP/WHOIS.",
+    "search_queries": [
+      "\"{name}\" official website",
+      "{name} site"
+    ],
+    "pitfalls": "A group/parent website is weaker evidence than the company's own site.",
+    "social": false
+  },
+  {
+    "no": 24,
+    "id": "t24",
+    "section": "Business and digital",
+    "test": "Contact details",
+    "marks": 3,
+    "critical": false,
+    "what_to_check": "Email, phone and address on the website match the registered records",
+    "where_to_check": [
+      "company website contact page"
+    ],
+    "pass_when": "Contact details found and consistent.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Not found.",
+    "agent_steps": "1. From the website contact page get email, phone, address.\n2. Check the email domain matches the website and the address matches registered/GST addresses.",
+    "search_queries": [
+      "\"{name}\" contact"
+    ],
+    "pitfalls": "Free email domains (gmail etc.) for a large company are a warning sign.",
+    "social": false
+  },
+  {
+    "no": 25,
+    "id": "t25",
+    "section": "Business and digital",
+    "test": "Marketplaces and B2B",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Presence on marketplaces (N/A for pure contract manufacturers)",
+    "where_to_check": [
+      "https://www.amazon.in",
+      "https://www.flipkart.com",
+      "https://www.indiamart.com",
+      "https://www.tradeindia.com",
+      "https://gem.gov.in"
+    ],
+    "pass_when": "Store found that matches the company (GSTIN/name), or Not applicable.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Expected presence not found.",
+    "agent_steps": "1. Decide if the business sells to the public or other businesses directly. If it is a pure contract manufacturer for brands, mark Not applicable.\n2. Otherwise search Amazon, Flipkart, IndiaMART, TradeIndia, GeM for the seller's store.",
+    "search_queries": [
+      "\"{name}\" IndiaMART",
+      "\"{name}\" Amazon seller"
+    ],
+    "pitfalls": "Many unrelated sellers share common names; match by GSTIN or address.",
+    "social": false
+  },
+  {
+    "no": 26,
+    "id": "t26",
+    "section": "Social media and news",
+    "test": "LinkedIn",
+    "marks": 2,
+    "critical": false,
+    "what_to_check": "Company page exists and matches the name",
+    "where_to_check": [
+      "https://www.linkedin.com/company"
+    ],
+    "pass_when": "Company page found and matches.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "Not found.",
+    "agent_steps": "1. Search linkedin.com/company for the company page; check name, website link and employee count fit.",
+    "search_queries": [
+      "\"{name}\" LinkedIn"
+    ],
+    "pitfalls": "",
+    "social": true
+  },
+  {
+    "no": 27,
+    "id": "t27",
+    "section": "Social media and news",
+    "test": "Other social media",
+    "marks": 1,
+    "critical": false,
+    "what_to_check": "Official accounts on Instagram, YouTube, Facebook, X",
+    "where_to_check": [
+      "https://www.instagram.com",
+      "https://www.youtube.com",
+      "https://www.facebook.com",
+      "https://x.com"
+    ],
+    "pass_when": "At least one official account found.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "None found.",
+    "agent_steps": "1. Look for official accounts linked from the website on Instagram, YouTube, Facebook, X.",
+    "search_queries": [
+      "\"{name}\" Instagram",
+      "\"{name}\" YouTube"
+    ],
+    "pitfalls": "B2B manufacturers often have no consumer social media; low weight by design.",
+    "social": true
+  },
+  {
+    "no": 28,
+    "id": "t28",
+    "section": "Social media and news",
+    "test": "News coverage",
+    "marks": 5,
+    "critical": false,
+    "what_to_check": "Relevant news incl. ownership changes, JVs, stake sales; adverse news (ED, SFIO, SEBI, court) sends the result to Hold",
+    "where_to_check": [
+      "https://news.google.com",
+      "https://economictimes.indiatimes.com",
+      "https://www.business-standard.com",
+      "https://www.livemint.com",
+      "https://enforcementdirectorate.gov.in",
+      "https://www.sebi.gov.in",
+      "https://indiankanoon.org"
+    ],
+    "pass_when": "Relevant news found and no unresolved adverse news.",
+    "hard_flag_when": "Never a hard flag",
+    "unresolved_when": "No news found.",
+    "agent_steps": "1. Search recent news (last 3 years) for: ownership changes, JVs, stake sales, acquisitions, PN3 approvals, new parent.\n2. Search adverse news: ED, SFIO, CBI, income-tax raids, SEBI orders, fraud, money laundering, court cases.\n3. Feed ownership news into tests 2, 3, 8, 9.",
+    "search_queries": [
+      "\"{name}\" stake",
+      "\"{name}\" acquisition",
+      "\"{name}\" ED raid",
+      "\"{name}\" money laundering",
+      "\"{name}\" SEBI order",
+      "\"{name}\" fraud"
+    ],
+    "pitfalls": "Adverse news is not a hard flag; it moves the verdict to Hold for manual review.\nMatch the company by name AND context; different companies share names.",
+    "social": true
+  }
+]

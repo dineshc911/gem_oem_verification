@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .api import applications, decisions, evidence, health, manual_review, reports, ui, verification, verification_routes
 from .config import Settings, get_settings
-from .dependencies import build_container
+from .dependencies import api_key, build_container
 from .utils.exceptions import AppError
 from .utils.logger import get_logger
 
@@ -24,6 +24,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI):
         app.state.container = build_container(s)
         log.info("backend started", extra={"ctx": {"mode": s.execution_mode, "research": s.claude_research_model}})
+        if not s.app_api_key:
+            log.warning("APP_API_KEY is not set: the API is open to anyone who can reach it (set it before deploying)")
         yield
         for t in list(app.state.container.executor._tasks.values()):  # shutdown: cancel in-flight runs
             t.cancel()
@@ -31,10 +33,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="GeM OEM Verification API", version="0.1.0", lifespan=lifespan,
                   description="AI-assisted OEM/reseller verification. Recommendations only; a human officer decides. POC - not production-security compliant.")
     app.add_middleware(CORSMiddleware, allow_origins=s.origins, allow_credentials=False,
-                       allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-Officer-Id", "X-Officer-Token", "Idempotency-Key", "Last-Event-ID"])
-    for r in (health.router, applications.router, verification.router, verification_routes.router, evidence.router, manual_review.router, decisions.router, reports.router,
-              ui.router):
-        app.include_router(r)
+                       allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-API-Key", "X-Officer-Id", "X-Officer-Token", "Idempotency-Key", "Last-Event-ID"])
+    app.include_router(health.router)  # open: health checks
+    for r in (applications.router, verification.router, verification_routes.router, evidence.router, manual_review.router, decisions.router, reports.router):
+        app.include_router(r, dependencies=[Depends(api_key)])  # every other endpoint needs X-API-Key (when APP_API_KEY is set)
+    app.include_router(ui.router)  # the /ui page is open; its API routes declare the key themselves
 
     if (ui.DIST / "assets").is_dir():  # JS/CSS of the built frontend (index.html is served by the /ui route)
         app.mount("/ui/assets", StaticFiles(directory=ui.DIST / "assets"), name="ui-assets")

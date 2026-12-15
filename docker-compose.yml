@@ -1,7 +1,0 @@
-services:
-  backend:   # API + verification UI (research runs on the Claude API: set ANTHROPIC_API_KEY in backend/.env)
-    build: { context: ., dockerfile: backend/Dockerfile }
-    env_file: [backend/.env]
-    environment: { BACKEND_HOST: 0.0.0.0, DATA_DIR: /data, CONFIG_DIR: /app/backend/config }
-    volumes: ["./backend/data:/data"]   # includes data/logs/token_usage.xlsx
-    ports: ["8000:8000"]

@@ -24,6 +24,7 @@ class RuleStatus(str, Enum):
 class Mode(str, Enum):
     LIVE = "LIVE"
     REPLAY = "REPLAY"
+    REPLAY_FIXTURE = "REPLAY_FIXTURE"  # a recorded live run replayed offline (scripts/record_fixture.py)
 
 
 class RuleResult(BaseModel):

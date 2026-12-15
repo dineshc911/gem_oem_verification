@@ -30,7 +30,9 @@ from ..schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from ..utils.logger import get_logger
 from ..utils.url_safety import check_public_url
 from ..utils.validators import normalize_name
+from . import field_verification as fv
 from .entity_matcher import compare_name
+from .field_verification import name_status
 
 log = get_logger("gem.registry")
 
@@ -41,13 +43,27 @@ MIN_SITES = 2  # distinct sites that must agree before a verdict is MATCH or MIS
 SOURCE_TYPE, RELIABILITY = "company_registry_aggregator", 0.6  # third-party copy of MCA data: secondary evidence
 NAME_ONLY_RELIABILITY = 0.5  # the page never printed the CIN, so identity rests on the name alone
 
-SITES = {  # site -> page address from the CIN (and a name slug, which the site ignores when the CIN is right)
-    "zaubacorp.com": "https://www.zaubacorp.com/{NAME_UPPER}-{CIN}",
-    "tofler.in": "https://www.tofler.in/{name}/company/{CIN}",
-    "credhive.in": "https://www.credhive.in/ind/corporate/{CIN}/{name_enc}/overview",
-    "instafinancials.com": "https://www.instafinancials.com/company/{name}/{CIN}",
-}
+def _templates(kind: str) -> dict[str, str]:
+    """Page-address templates from config/registry_pages.json ("gate" or "known_pages")."""
+    import json
+
+    from ..config import get_settings
+    return json.loads((get_settings().config_dir / "registry_pages.json").read_text(encoding="utf-8"))[kind]
+
+
 STATUS = r"(Active|Inactive|Strike Off|Struck Off|Amalgamated|Under Liquidation|Under Process of Striking Off|Dormant|Dissolved|Liquidated)"
+
+
+UNREADABLE = "UNREADABLE"  # the site refused a robot (403/429/challenge): says nothing about whether the company exists
+BLOCKED_STATUS = (401, 403, 429, 503)
+CHALLENGE_MARKERS = ("just a moment...", "checking your browser", "cf-chl", "challenge-platform", "attention required! | cloudflare",
+                     "verify you are human", "are you a robot", "captcha", "ddos protection by", "access denied")
+
+
+def is_challenge(raw: str) -> bool:
+    """A bot-protection page (Cloudflare and similar) answered instead of the company page."""
+    low = (raw or "").lower()
+    return any(m in low for m in CHALLENGE_MARKERS) and len(_text(raw)) < 4000
 
 
 @dataclass
@@ -74,16 +90,43 @@ class Registry:
     def readable(self) -> list[Page]:
         return [p for p in self.pages if p.ok and p.name]
 
+    @property
+    def unreadable(self) -> list[Page]:
+        return [p for p in self.pages if (p.error or "").startswith(UNREADABLE)]
+
 
 def slug(name: str) -> str:
     s = re.sub(r"[^a-z0-9& ]+", " ", (name or "company").lower().replace("&", " and "))
     return re.sub(r"\s+", "-", s.strip()) or "company"
 
 
-def page_urls(cin: str, name: str) -> dict[str, str]:
+def page_urls(cin: str, name: str, kind: str = "gate") -> dict[str, str]:
     from urllib.parse import quote
     v = {"CIN": cin, "name": slug(name), "NAME_UPPER": slug(name).upper(), "name_enc": quote((name or "company").upper())}
-    return {site: tpl.format(**v) for site, tpl in SITES.items()}
+    return {site: tpl.format(**v) for site, tpl in _templates(kind).items()}
+
+
+def known_pages(cin: str, name: str) -> dict[str, str]:
+    """Pages an agent may web_fetch directly for this CIN, without a search (config/registry_pages.json -> known_pages)."""
+    return page_urls(cin, name, "known_pages")
+
+
+def known_pages_note(cin: str, name: str) -> str:
+    if not cin:
+        return ""
+    return ("\n\nKnown pages - web_fetch these directly, no search needed (each is built from the CIN; skip one that does not print the CIN):\n"
+            + "\n".join(f"- {u}" for u in known_pages(cin, name).values()))
+
+
+def listed_pages_note(cin: str, name: str) -> str:
+    """Listed company (CIN starts with L): shareholding and filing pages the ownership and control agents fetch once they know the NSE symbol."""
+    if not (cin or "").upper().startswith("L"):
+        return ""
+    pages = "\n".join(f"- {label}: {tpl.replace('{name}', slug(name).lower())}" for label, tpl in _templates("listed_pages").items())
+    return ("\n\nLISTED COMPANY (the CIN starts with L). First find the NSE symbol (search the registered name + \"NSE symbol\"), then web_fetch these pages "
+            "with {SYMBOL} replaced (the patterns are assumed: skip a page that does not show this company):\n" + pages +
+            "\n- the company's own board of directors / investor relations page (from its website)\n"
+            "- the latest annual report / BRSR on nsearchives.nseindia.com or bseindia.com (exchange filings are GOVERNMENT-class evidence; search \"<registered name> annual report BRSR\")")
 
 
 def _text(raw: str) -> str:
@@ -113,7 +156,7 @@ def parse_page(raw: str, cin: str, entered_name: str | None = None) -> tuple[str
         name = re.split(r"\s+[|\-–]\s+(?:L|U)\d{5}|\s+\|\s+", _text(t.group(1)))[0] if t else None
     if has_cin:
         identity = "CIN"
-    elif entered_name and name and compare_name(entered_name, name)["status"] == "MATCHED":
+    elif entered_name and name and name_status(entered_name, name) == fv.VERIFIED:  # exact registered name (after normalising), no CIN
         identity = "NAME"  # no CIN printed, but the page is headed with this company's name
     else:
         return "", None, {}
@@ -125,6 +168,14 @@ def parse_page(raw: str, cin: str, entered_name: str | None = None) -> tuple[str
             facts["incorporation_date"] = d
     if m := re.search(r"Registered (?:Office )?Address\s*:?\s*(.{12,180}?)(?=\s+(?:Contact|Email|E-mail|Phone|Website|Listing|Company|Date|ROC|Nature|Active|Class|Category|Authori[sz]ed|Paid)\b|$)", txt):
         facts["registered_address"] = m.group(1).strip(" ,")
+    if "registered_address" not in facts:
+        for pat in (r"[Rr]egistered address (?:is|of .{3,120}? is)(?: at)?\s+(.{12,200}?)(?=\s*(?:\.\s|Read more|Highlights|Follow|Company Status)|$)",  # tofler, instafinancials sentences
+                    r"\bAddress\s+(.{12,200}?)\s+(?=Financial Overview|Website & Social|Website\b|Email|Phone)"):  # credhive / instafinancials "Address ..." blocks
+            if m := re.search(pat, txt):
+                addr = m.group(1).strip(" ,.")
+                if re.search(r"\d{6}|india", addr, re.I):  # a real postal address names the country or has a PIN code
+                    facts["registered_address"] = addr
+                    break
     # Capital is compared as plain rupees: the sites print the same amount as 26.0 Cr, 260,000,000 or 2,600L. Authorised capital
     # is what the registry fixes; paid-up capital moves with each allotment, so it is kept only as page text, never compared.
     if c := re.search(r"Authori[sz]ed (?:Share )?Capital\s*(?:\([^)]*\))?\s*:?\s*\u20b9\s?([\d,\.]+)(?:\s?(Cr|Crore|L|Lakh))?", txt, re.I):
@@ -164,6 +215,9 @@ async def _get(client: httpx.AsyncClient, site: str, url: str, cin: str, entered
     try:
         r = await client.get(url)
         p.url = str(r.url)  # the address the site settled on (it corrects the name part)
+        if r.status_code in BLOCKED_STATUS or (r.status_code == 200 and is_challenge(r.text[:200_000])):
+            p.error = f"{UNREADABLE}: " + (f"HTTP {r.status_code}" if r.status_code != 200 else "bot challenge page")  # blocked, not absent
+            return p
         if r.status_code != 200:
             p.error = f"HTTP {r.status_code}"
             return p
@@ -179,11 +233,13 @@ async def _get(client: httpx.AsyncClient, site: str, url: str, cin: str, entered
 def decide(entered: str, cin: str, pages: list[Page]) -> Registry:
     reg = Registry(entered_name=entered, cin=cin, pages=pages)
     rd = reg.readable
-    verdicts = {id(p): compare_name(entered, p.name)["status"] for p in rd}  # normalise (Pvt Ltd = Private Limited), then fuzzy
-    same = [p for p in rd if verdicts[id(p)] == "MATCHED"]
-    other = [p for p in rd if verdicts[id(p)] == "MISMATCHED" and p.identity == "CIN"]  # only a page that prints the CIN can contradict it
+    # the same rule the scorecard uses: equal after normalising, or token-set ratio >= 85 ("Partial match"), is the same company name
+    verdicts = {id(p): name_status(entered, p.name) for p in rd}
+    same = [p for p in rd if verdicts[id(p)] in (fv.VERIFIED, fv.PARTIAL)]
+    other = [p for p in rd if verdicts[id(p)] == fv.MISMATCH and p.identity == "CIN"]  # only a page that prints the CIN can contradict it
+    cin_pages = [p for p in rd if p.identity == "CIN"]
     if len(same) >= MIN_SITES:  # CIN printed OR name shown: either identifies the page
-        reg.verdict, reg.registered_name = "MATCH", same[0].name
+        reg.verdict, reg.registered_name = "MATCH", (cin_pages[0].name if cin_pages else same[0].name)
         strong = sum(p.identity == "CIN" for p in same)
         reg.reason = (f"{len(same)} sites show the registered name {same[0].name}; {strong} of them print this CIN"
                       + (f", {len(same) - strong} identified by name only." if len(same) > strong else "."))
@@ -196,10 +252,10 @@ def decide(entered: str, cin: str, pages: list[Page]) -> Registry:
         reg.verdict = "NOT_FOUND"
         reg.reason = f"No public registry page exists for CIN {cin} ({len(pages)} sites tried). Check the CIN."
     else:
-        reg.registered_name = rd[0].name if len(rd) == 1 else None
+        reg.registered_name = cin_pages[0].name if cin_pages else None  # a page that prints the CIN gives the registered name
         reg.reason = ("The name is only similar to the registered name; an officer must confirm it is the same company." if rd and not same and not other
                       else f"Only {len(rd)} of {len(pages)} pages could be read; {MIN_SITES} sites are needed to confirm the name." if rd
-                      else "None of the public registry pages could be read.")
+                      else "None of the public registry pages could be read." + (f" {len(reg.unreadable)} site(s) blocked the robot; the agents read them through web_fetch." if reg.unreadable else ""))
     return reg
 
 
@@ -220,7 +276,7 @@ def to_evidence(reg: Registry, app_id: str, run_id: str) -> list[Evidence]:
 
     def add(p: Page, field_name: str, submitted, observed, status: VerificationStatus, excerpt: str) -> None:
         name_only = p.identity == "NAME"
-        out.append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="government", field_name=field_name,
+        out.append(Evidence(application_id=app_id, verification_run_id=run_id, agent_name="registry", field_name=field_name,
                             submitted_value=submitted, observed_value=observed, verification_status=status, source_name=p.site,
                             source_url=p.url, source_type=SOURCE_TYPE, source_reliability=NAME_ONLY_RELIABILITY if name_only else RELIABILITY,
                             evidence_excerpt=(excerpt + (" [identified by name only: the page does not print the CIN]" if name_only else ""))[:300],
@@ -247,9 +303,6 @@ def facts_for_agents(reg: Registry) -> str:
         for k, v in p.facts.items():
             if k != "domains":
                 merged.setdefault(k, v)
-    from .profile_scorecard import home_gst
-    hg = home_gst({"applicant": {"cin": reg.cin}})
-    gst = (f" Only the GSTIN of {hg[1]} (GSTIN starts with {hg[0]}, the state in the CIN) is scored: search for that one; ignore other states' GSTINs." if hg else "")
     return ("\n\nALREADY VERIFIED FROM PUBLIC REGISTRY PAGES (do not search for these again; use the registered name below for every search): "
             f"registered_name={reg.registered_name!r}, " + ", ".join(f"{k}={v!r}" for k, v in merged.items())
-            + "." + gst + " Spend your searches on what is still missing: GSTIN/PAN, directors with DINs, filings.")
+            + ". Spend your searches on what is still missing for your own fields.")

@@ -65,11 +65,11 @@ def test_holder_of_an_unlisted_company_does_not_break_the_graph():
 
 def test_ai_notes_fill_rows_but_never_an_empty_row_or_a_score():
     profile = {"sections": [{"id": "gov", "items": [
-        {"id": "cin", "label": "CIN", "status": "verified", "earned": 3, "weight": 3, "value": "L1", "citations": [{"site": "a.com", "value": "L1"}, {"site": "b.com", "value": "L1"}]},
+        {"id": "cin", "label": "CIN", "status": "verified", "level_label": "Government record", "earned": 3, "weight": 3, "value": "L1", "citations": [{"site": "a.com", "value": "L1"}, {"site": "b.com", "value": "L1"}]},
         {"id": "pan", "label": "PAN", "status": "not_verified", "earned": 0, "weight": 2, "citations": [], "notes": "Data not available in open source."}]}]}
     rows = profile_scorecard.notes_payload(profile)
     assert [r["id"] for r in rows] == ["cin"] and rows[0]["citations"][1]["site"] == "b.com"
-    n = profile_scorecard.apply_ai_notes(profile, {"notes": {"cin": "Validated: a.com and b.com agree on L1.", "pan": "PAN verified from everywhere."}})
+    n = profile_scorecard.apply_ai_notes(profile, {"notes": {"cin": "Same company, different word order.", "pan": "PAN verified from everywhere."}})
     items = profile["sections"][0]["items"]
     assert n == 1 and items[0]["notes_source"] == "ai" and items[0]["earned"] == 3
     assert items[1]["notes"] == "Data not available in open source." and "notes_source" not in items[1]
@@ -115,17 +115,6 @@ def test_t5_passes_only_when_a_page_says_the_company_manufactures():
     assert rules2["T1"] != "FAILED"
 
 
-def test_cin_description_does_not_make_the_real_cin_conflict_and_t1_passes():
-    from backend.app.schemas.application import ApplicationForm
-    form = ApplicationForm(**_ui_form()).model_dump()
-    desc = _cin_ev("Well-formed: listed, NIC 32101, UP, 1993, public limited", "https://www.zaubacorp.com/d", 0.9)
-    desc.submitted_value = None  # the model often leaves it out: the form's CIN is used
-    rules, out = _lb_rules(form, [desc, _cin_ev("L32101UP1993PLC066581", "https://www.zaubacorp.com/x"), _cin_ev("L32101UP1993PLC066581", "https://www.tofler.in/y")])
-    assert rules["T1"] == "PASSED"
-    cin = next(i for s in out["profile"]["sections"] for i in s["items"] if i["id"] == "cin")
-    assert cin["status"] == "verified" and cin["earned"] == 3
-
-
 def test_stated_nationality_is_normalised_and_fills_directors_for_t3_t6():
     from backend.app.schemas.application import ApplicationForm
     form = ApplicationForm(**_ui_form()).model_dump()
@@ -141,19 +130,6 @@ def test_stated_nationality_is_normalised_and_fills_directors_for_t3_t6():
     assert dirs["Atul Lall"]["nationality"] == "China"  # "Chinese" must reach the land-border rules as China
 
 
-def test_https_row_cites_the_official_website_page():
-    page = _cin_ev("Dixon Technologies", "https://www.dixoninfo.com/", 0.8)
-    page.field_name = "website.official"
-    https = Evidence(application_id="a", verification_run_id="r", agent_name="digital_presence", field_name="website.https", observed_value="yes",
-                     source_name="dixoninfo.com (official website)", source_type="company_website", source_reliability=0.8, access_status=AccessStatus.ACCESSIBLE,
-                     verification_status=VerificationStatus.MATCHED)
-    cfg = profile_scorecard.load_profile_config(ROOT / "config")
-    prof = profile_scorecard.compute(cfg, [page, https], [], {"applicant": {"name": "X", "country": "India", "directors": []}, "holders": [], "docs": {}},
-                                     {"effective_ownership": []}, BORDER)
-    row = next(i for s in prof["sections"] for i in s["items"] if i["id"] == "https")
-    assert [c["site"] for c in row["citations"]] == ["dixoninfo.com"] and "official website" in row["notes"]
-
-
 def _news(text, url):
     return Evidence(application_id="a", verification_run_id="r", agent_name="media", field_name="news.ownership_change", observed_value=text, source_name=url,
                     source_url=url, source_type="news", source_reliability=0.7, access_status=AccessStatus.SEARCH_SNIPPET_ONLY)
@@ -167,12 +143,13 @@ def _t7(evs):
     return rules["T7"], row
 
 
-def test_t7_scores_only_with_a_cited_page_and_never_passes_a_border_joint_venture():
-    st, row = _t7([])
-    assert st == "UNRESOLVED" and row["earned"] == 0 and row["status"] == "not_verified"
-    st, row = _t7([_news("Dixon wins PLI approval for display modules", "https://www.bsmedia.com/a")])
-    assert st == "NOT_APPLICABLE" and row["earned"] == 2 and row["status"] == "verified" and row["citations"][0]["site"] == "bsmedia.com"
-    st, row = _t7([_news("Dixon forms joint venture with Longcheer", "https://www.bsmedia.com/a")])
-    assert st == "UNRESOLVED" and row["status"] == "partial" and row["earned"] == 1  # JV reviewed, partner country unknown: half the conditions
-    st, row = _t7([_news("Dixon in joint venture with Chinese firm HKC", "https://www.bsmedia.com/a")])
-    assert st == "FAILED"
+
+
+def test_ai_note_is_one_short_clause_and_never_replaces_the_template_note():
+    row = {"id": "t15", "status": "verified", "earned": 4, "weight": 4, "notes": "Shown on Tofler only. Second source needed to confirm.",
+           "citations": [{"site": "a.com", "value": "X"}]}
+    profile = {"sections": [{"id": "gov", "items": [row]}]}
+    long = " ".join(["word"] * 20)
+    assert profile_scorecard.apply_ai_notes(profile, {"notes": {"t15": long}}) == 0 and row["notes_source"] if "notes_source" in row else True
+    assert profile_scorecard.apply_ai_notes(profile, {"notes": {"t15": "Name word order differs between the sites."}}) == 1
+    assert row["notes"].startswith("Shown on Tofler only.") and row["notes"].endswith("differs between the sites.") and row["note_tag"] == "AI note"

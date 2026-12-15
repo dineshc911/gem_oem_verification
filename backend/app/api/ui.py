@@ -6,6 +6,7 @@ profile score. The old static/ui.html is no longer served.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 
@@ -15,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from ..agents.keys import AGENT_KEYS, AGENT_LABELS
 from ..config import ROOT
-from ..dependencies import Container, container
+from ..dependencies import Container, api_key, container, spend
 from ..schemas.application import ApplicationCreate, ApplicationForm
 from ..services.profile_scorecard import load_profile_config
 from ..utils.exceptions import AppError, NotFound
@@ -29,6 +30,7 @@ class UiStart(BaseModel):
     entity_name: str = Field(default="", max_length=200)
     gstin: str = Field(default="", max_length=21)  # holds a 15-char GSTIN or a 21-char CIN
     demo_case_id: str | None = None
+    fresh: bool = False  # bypass the Claude local cache and the stored findings for this run
 
 
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
@@ -51,12 +53,12 @@ def _demo_cases() -> list[dict]:
     return out
 
 
-@router.get("/api/v1/ui/config")
+@router.get("/api/v1/ui/config", dependencies=[Depends(api_key)])
 def ui_config(c: Container = Depends(container)):
     s = c.settings
     pcfg = load_profile_config(s.config_dir)
     sections = [{k: sec.get(k) for k in ("id", "title", "short", "subtitle", "agents")} |
-                {"items": [{k: it.get(k) for k in ("id", "label", "weight", "fields", "prefix", "kind", "check")} for it in sec["items"]]}
+                {"items": [{k: it.get(k) for k in ("id", "no", "label", "weight", "fields", "prefix", "kind", "check", "critical")} for it in sec["items"]]}
                 for sec in pcfg["sections"]]
     return {"execution_mode": s.execution_mode.upper(), "missing_live_credentials": s.missing_live_credentials(),
             "registry_configured": bool(s.probe42_api_key and s.probe42_base_url), "sections": sections,
@@ -84,6 +86,8 @@ def _create_run(body: UiStart, c: Container):
         form = ApplicationForm(applicant={"role": "OEM", "name": name, "cin": ident}, docs={"source": "", "consortium": "unknown"})  # consortium unknown until a page shows it (T5)
         rec = c.apps.create(ApplicationCreate(form=form))
         c.audit.log(rec.application_id, "application.created", "ui", name=name)
+    if body.fresh:
+        c.executor.fresh.add(rec.application_id)
     status, _ = c.executor.start(rec.application_id)
     return rec, status
 
@@ -93,7 +97,7 @@ def _started(rec, status) -> dict:
             "entity_name": rec.form.applicant.name, "gstin": rec.form.applicant.cin or rec.form.applicant.gstin, "demo_case_id": rec.demo_case_id}
 
 
-@router.post("/api/v1/ui/verifications", status_code=202)
+@router.post("/api/v1/ui/verifications", status_code=202, dependencies=[Depends(spend)])
 async def ui_start(body: UiStart, c: Container = Depends(container)):
     rec, status = _create_run(body, c)
     if os.environ.get("VERCEL"):  # serverless freezes background work once the response is sent: finish the run inside this request
@@ -102,7 +106,7 @@ async def ui_start(body: UiStart, c: Container = Depends(container)):
     return _started(rec, status)
 
 
-@router.post("/api/v1/ui/verifications/live")
+@router.post("/api/v1/ui/verifications/live", dependencies=[Depends(spend)])
 async def ui_start_live(body: UiStart, c: Container = Depends(container)):
     """Start a run and stream it over this one request: first a `started` message (so the screen can move on at once), then every
     progress event, then the final `result`. On a serverless host the function stays alive while this response is open, so the
@@ -127,11 +131,53 @@ async def ui_start_live(body: UiStart, c: Container = Depends(container)):
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.get("/api/v1/applications/{application_id}/profile", tags=["results"])
+@router.get("/api/v1/applications/{application_id}/profile", tags=["results"], dependencies=[Depends(api_key)])
 def profile(application_id: str, revision: int | None = None, c: Container = Depends(container)):
     rid = c.apps.get(application_id).latest_run_id
     if not rid:
         raise NotFound("No verification run for this application")
     rec = c.results.load(application_id, rid, "recommendation", revision)
-    return {"verification_run_id": rid, "profile": c.results.load(application_id, rid, "profile", revision),
+    prof = c.results.load(application_id, rid, "profile", revision)
+    prof["level2_eligible"] = not prof.get("level2_done") and prof.get("score", 0) < c.executor.LEVEL2_MIN_SCORE
+    return {"verification_run_id": rid, "profile": prof,
             "recommendation": {k: rec.get(k) for k in ("recommendation", "final_decision_status", "explanation", "mode", "synthetic_notice", "reasons")}}
+
+
+@router.post("/api/v1/applications/{application_id}/level2", tags=["results"], dependencies=[Depends(spend)])
+async def level2(application_id: str, c: Container = Depends(container)):
+    """Level 2 analysis from the stored company database (looked up by the application's CIN)."""
+    return await c.executor.level2(application_id)
+
+
+@router.post("/api/v1/applications/{application_id}/level2/live", dependencies=[Depends(spend)])
+async def level2_live(application_id: str, c: Container = Depends(container)):
+    """Level 2 over one streaming request: a `step` event per stage (record found, data prepared, model reassessing, re-scoring), then `done`."""
+    c.apps.get(application_id)
+    q: asyncio.Queue = asyncio.Queue()
+    emit = lambda et, msg="", **kw: q.put_nowait(("step", {"type": et, "message": msg, **kw}))  # noqa: E731
+
+    async def work():
+        try:
+            q.put_nowait(("done", await c.executor.level2(application_id, emit=emit)))
+        except AppError as exc:
+            q.put_nowait(("failed", {"message": exc.message}))
+        except Exception as exc:  # noqa: BLE001 - the screen shows the message instead of hanging
+            q.put_nowait(("failed", {"message": f"{type(exc).__name__}: {str(exc)[:200]}"}))
+
+    task = asyncio.create_task(work())
+
+    async def gen():
+        try:
+            while True:
+                try:
+                    kind, data = await asyncio.wait_for(q.get(), timeout=5.0)
+                except asyncio.TimeoutError:
+                    yield ": keep-alive\n\n"
+                    continue
+                yield f"event: {kind}\ndata: {json.dumps(data, default=str)}\n\n"
+                if kind in ("done", "failed"):
+                    return
+        finally:
+            await asyncio.shield(task) if not task.done() else None
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})

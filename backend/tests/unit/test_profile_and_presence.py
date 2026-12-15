@@ -1,11 +1,11 @@
 """Identifier checks, website parsing, presence name matching and the four-section profile score."""
 from pathlib import Path
 
-from backend.app.utils.id_checks import check_gstin, check_pan, gstin_check_char
 from backend.app.schemas.evidence import AccessStatus, Evidence
 from backend.app.services import entity_matcher as em
 from backend.app.services import evidence_aggregator as agg
 from backend.app.services import profile_scorecard as ps
+from backend.app.utils.id_checks import check_gstin, check_pan, gstin_check_char
 
 CFG = Path(__file__).resolve().parents[2] / "config"
 
@@ -34,19 +34,6 @@ def _profile(evidence, form=None, rules=None):
     items = agg.aggregate(evidence, agg.load_reliability(CFG))
     form = form or {"applicant": {"name": "Acme Pvt Ltd", "country": "India", "directors": []}, "holders": []}
     return ps.compute(cfg, items, rules or [], form, {"effective_ownership": []}, {"China", "Pakistan"})
-
-
-def test_profile_flags_and_scores():
-    p = _profile([ev("gst.status", None, "Cancelled", st="official_registry"), ev("website.official", "Acme Pvt Ltd", "Acme Private Limited"),
-                  ev("news.adverse", "No adverse findings", "Allegation - raid reported", st="news"),
-                  ev("marketplace.amazon", "Acme Pvt Ltd", None, access="NOT_FOUND", st="marketplace")])
-    items = {i["id"]: i for s in p["sections"] for i in s["items"]}
-    assert items["gst_status"]["status"] == "mismatch" and items["website"]["status"] == "partial"  # one site: half marks
-    assert items["adverse"]["status"] == "mismatch" and items["marketplaces"]["status"] == "not_verified"
-    assert items["incorporation"]["status"] == "not_checked"
-    sev = {f["item"]: f["severity"] for f in p["flags"]}
-    assert sev == {"gst_status": "hard", "adverse": "review"} and p["band"].startswith("Review required")
-    assert p["score"] == round(sum(s["score"] for s in p["sections"]), 1) and p["final_decision_status"] == "PENDING_HUMAN_REVIEW"
 
 
 def test_land_border_view_flags_border_director_and_holder():

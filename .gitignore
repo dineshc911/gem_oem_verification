@@ -1,19 +1,9 @@
+# Repo-wide ignores (backend/.gitignore and frontend/.gitignore add folder-specific ones)
+.env
 .venv/
 __pycache__/
 *.pyc
-.env
-.pytest_cache/
-.ruff_cache/
-backend/data/applications/*
-backend/data/cache/*
-backend/data/logs/*
-*.lock
-*.corrupt
-!backend/data/**/.gitkeep
-
-# local credential files
-*SANDBOX KEY*.json
-.claude/
-
+data/
+reports/
+frontend/.env
 node_modules/
-# frontend/dist is committed on purpose: Vercel does not build the page, the backend serves the built files

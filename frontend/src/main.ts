@@ -2,7 +2,7 @@ import './styles.css';
 import * as api from './api';
 import { AGENT_ICON, COLORS, ICON_CHECK, ICON_WARN, ICON_X, ICONS, STREAM_EVENTS } from './constants';
 import { landBorder } from './landBorder';
-import type { ItemCfg, Profile, ProfileItem, ProfileResponse, Recommendation, StartBody, StreamEvent, UiConfig } from './types';
+import type { ItemCfg, Level2Compare, Level2Step, Profile, ProfileItem, ProfileResponse, Recommendation, StartBody, StreamEvent, UiConfig } from './types';
 import { overviewEvidence, overviewFinal, overviewReset } from './overview';
 import { $, esc, sleep } from './util';
 
@@ -71,7 +71,6 @@ function render(): void {
       <div class="agent" id="ag-${a.key}">
         <div class="agent-ic" style="color:${COLORS[AGENT_ICON[a.key]]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[AGENT_ICON[a.key]]}</svg></div>
         <div><div class="agent-name">${esc(a.label)}</div><div class="agent-state">Waiting to start…</div><div class="agent-bar"><b></b></div></div>
-        <div class="agent-count" title="Web searches + pages read by this agent">0</div>
       </div>`).join('');
   $('#agentsMeta').textContent = `${cfg.agents.length} running in parallel`;
   let n = 0;
@@ -195,7 +194,6 @@ function onEvent(ev: StreamEvent): void {
       agentTools[a] = (agentTools[a] || 0) + (Number(md.web_searches || 0) + Number(md.web_fetches || 0) || (Array.isArray(md.sites) ? md.sites.length : 1));
       const ag = document.querySelector<HTMLElement>('#ag-' + a);
       if (ag) {
-        ag.querySelector('.agent-count')!.textContent = String(agentTools[a]);
         ag.querySelector<HTMLElement>('.agent-bar b')!.style.width = Math.min(95, agentTools[a] * 14) + '%';
       }
       break;
@@ -272,6 +270,7 @@ function applyFinal(p: Profile, rec: Recommendation): void {
       const note = row.querySelector<HTMLElement>('.c-note')!;
       note.innerHTML = it.notes ? `${esc(it.notes)}${it.notes_source === 'ai' ? '<span class="ai-tag">AI</span>' : ''}` : '';
       if (it.score_reason) note.innerHTML += `<div class="score-why ${e0(it)}">${esc(it.score_reason)}</div>`;
+      if (it.l2) note.innerHTML += `<div class="l2-note ${it.l2.stance}"><b>Level 2 · ${L2_LABEL[it.l2.stance] || ''}:</b> ${esc(it.l2.finding)}</div>`;
       const sc = row.querySelector<HTMLElement>('.c-score')!, e = it.earned ?? 0, w = it.weight ?? 0;
       sc.className = 'c-score ' + (e >= w && w ? 'full' : e > 0 ? 'part' : 'zero');
       sc.innerHTML = `<b>${Number.isInteger(e) ? e : e.toFixed(1)}</b><small>/ ${w}</small>${it.score_source === 'ai' ? `<span class="ai-tag" title="Scored by the AI from how far the cited sites agree (${Math.round((it.ai_agreement ?? 0) * 100)}%)">AI</span>` : ''}`;
@@ -298,7 +297,88 @@ function applyFinal(p: Profile, rec: Recommendation): void {
   $<HTMLAnchorElement>('#xlsBtn').href = api.exportUrl(appId);
   $<HTMLAnchorElement>('#jsonBtn').href = api.evidenceUrl(appId);
   $('#complete').classList.add('show');
+  const l2 = $<HTMLButtonElement>('#l2Btn');
+  l2.hidden = !(p.score < 80 && !p.level2_done);
+  if (p.level2) {
+    const panel = $('#l2panel'); panel.hidden = false;
+    if (!document.querySelector('#l2Cmp')) { l2Steps(); L2_STEPS.forEach(([k]) => l2Mark(k, 'done')); }
+    renderCompare(p.level2);
+    $('#scoreNote').textContent += ` Level 2 (revision ${p.level2.level2.revision}); level 1 scored ${p.level2.level1.score}.`;
+  }  // at 80 or above the level-1 result stands; after level 2 it is not offered again
+  l2.disabled = false;
 }
+
+const L2_LABEL: Record<string, string> = { confirms: 'confirms level 1', contradicts: 'contradicts level 1', adds: 'adds new information', no_data: 'no data in the record' };
+const L2_STEPS: Array<[string, string]> = [
+  ['find', 'Find the company record'], ['prep', 'Prepare the company data for the model'], ['score', 'Fill the missing checks from our record'],
+  ['model', 'Model explains what the record adds'], ['cmp', 'List what was added and what is still missing'],
+];
+// which step a stream event finishes, and which one it starts
+const L2_FLOW: Record<string, [string | null, string | null]> = {
+  'level2.lookup': [null, 'find'], 'level2.record_found': ['find', 'prep'], 'level2.prepared': ['prep', 'score'], 'level2.scoring': [null, 'score'],
+  'level2.reassessing': ['score', 'model'], 'level2.reassessed': ['model', 'cmp'], 'level2.reassess_failed': ['model', 'cmp'], 'level2.compared': ['cmp', null],
+};
+
+function l2Steps(): void {
+  $('#l2panel').innerHTML = `<div class="l2-h"><h3>Level 2 analysis</h3><span id="l2Sub">Company database record for this CIN</span></div>
+    <ul class="l2-steps">${L2_STEPS.map(([k, label]) => `<li class="l2-step" id="l2s-${k}"><span class="l2-dot"></span><div><div class="l2-t">${label}</div><div class="l2-d"></div></div></li>`).join('')}</ul>
+    <div id="l2Cmp"></div>`;
+}
+function l2Mark(k: string, cls: string, detail?: string): void {
+  const el = document.querySelector<HTMLElement>('#l2s-' + k); if (!el) return;
+  el.className = 'l2-step ' + cls;
+  el.querySelector('.l2-dot')!.textContent = cls === 'done' ? '✓' : cls === 'fail' ? '!' : cls === 'skip' ? '–' : '';
+  if (detail !== undefined) el.querySelector('.l2-d')!.textContent = detail;
+}
+function l2OnStep(s: Level2Step): void {
+  const flow = L2_FLOW[s.type]; if (!flow) return;
+  const [fin, start] = flow;
+  if (start && start !== fin) l2Mark(start, 'active', s.type === 'level2.scoring' ? s.message : undefined);
+  if (fin) {
+    l2Mark(fin, s.type === 'level2.reassess_failed' ? 'fail' : 'done', s.type === 'level2.reassess_failed' ? s.message : undefined);
+  }
+  if (s.type === 'level2.record_found' || s.type === 'level2.prepared') l2Mark(s.type === 'level2.prepared' ? 'prep' : 'find', 'done', s.message);
+  if (s.type === 'level2.reassessing') { const m = document.querySelector('#l2s-model .l2-d'); if (m) m.textContent = s.message; if (/skipped/.test(s.message)) l2Mark('model', 'skip', s.message); }
+  if (s.type === 'level2.reassessed') l2Mark('model', 'done', s.message);
+  if (s.type === 'level2.compared') l2Mark('cmp', 'done', s.message);
+}
+
+const sgn = (n: number): string => (n > 0 ? '+' : '') + (Number.isInteger(n) ? n : n.toFixed(1));
+function renderCompare(c: Level2Compare): void {
+  const cls = c.delta > 0 ? 'up' : c.delta < 0 ? 'down' : '';
+  const tile = (h: Level2Compare['level1'], cap: string, extra: string): string =>
+    `<div class="l2-tile ${extra}"><div class="lv">${cap}</div><div class="sc">${h.score}</div><div class="ver">version ${h.level} · revision ${h.revision}${h.score_version ? ' · ' + esc(h.score_version) : ''}</div><div class="bd">${esc(h.band)}</div></div>`;
+  $('#l2Cmp').innerHTML = `<div class="l2-cmp"><div class="l2-tiles">${tile(c.level1, 'Level 1 · open-source web research', '')}
+    <div class="l2-delta ${cls}">${sgn(c.delta)}</div>${tile(c.level2, 'Level 2 · gaps filled from our record', 'new')}</div>
+    ${c.summary ? `<p class="l2-sum"><b>Model summary:</b> ${esc(c.summary)}${c.model ? ` <span class="ai-tag">AI</span>` : ''}</p>` : ''}
+    <div class="l2-sub">Added from our company record (${c.added.length} check${c.added.length === 1 ? '' : 's'} that level 1 could not find)</div>
+    ${c.added.length ? `<table class="l2-tbl"><tr><th>Check</th><th>Found in our record</th><th class="n">Points</th></tr>${c.added.map(r =>
+      `<tr><td>${esc(r.label || r.id)}<div class="l2-d">${esc(r.section || '')}</div></td><td>${esc(String(r.value ?? '').slice(0, 140) || r.status_after.replaceAll('_', ' '))}<div class="l2-d">${esc(r.source || 'Company record')}</div></td><td class="n pos">+${+(r.earned_after - r.earned_before).toFixed(2)}</td></tr>`).join('')}</table>`
+      : '<p class="l2-d">Our record had nothing that level 1 was missing.</p>'}
+    <div class="l2-sub">Still missing after level 2 (${c.still_missing.length})</div>
+    ${c.still_missing.length ? `<table class="l2-tbl"><tr><th>Check</th><th>Why</th><th class="n">Points open</th></tr>${c.still_missing.map(r =>
+      `<tr><td>${esc(r.label || r.id)}<div class="l2-d">${esc(r.section || '')}</div></td><td>${esc(r.why || 'Not in the record')}</td><td class="n">${r.weight ?? ''}</td></tr>`).join('')}</table>` : '<p class="l2-d">Nothing is missing.</p>'}
+    <p class="l2-d">${c.kept} check(s) that level 1 already had are unchanged.</p>
+    <div class="l2-sub">Score by section</div>
+    <table class="l2-tbl"><tr><th>Section</th><th class="n">Level 1</th><th class="n">Level 2</th><th class="n">Change</th></tr>
+      ${c.sections.map(s => `<tr><td>${esc(s.title)}</td><td class="n">${s.before} / ${s.max}</td><td class="n">${s.after} / ${s.max}</td><td class="n ${s.delta > 0 ? 'pos' : s.delta < 0 ? 'neg' : ''}">${sgn(s.delta)}</td></tr>`).join('')}</table>
+    <p class="l2-d" style="margin-top:10px">${c.record.shortened ? `Company record sent to the model: ${Math.round(c.record.sent_chars / 1024)} KB of ${Math.round(c.record.original_chars / 1024)} KB (very long lists were shortened). ` : 'Complete company record sent to the model. '}${c.reassess_error ? 'The model step failed; the score is from the rule engine only.' : ''}</p></div>`;
+}
+
+async function runLevel2(): Promise<void> {
+  const btn = $<HTMLButtonElement>('#l2Btn'), msg = $('#l2Msg'), panel = $('#l2panel');
+  btn.disabled = true; msg.className = 'l2-msg'; msg.textContent = '';
+  panel.hidden = false; l2Steps(); l2Mark('find', 'active', 'Looking in the company database…');
+  panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  try {
+    const r = await api.runLevel2(appId, l2OnStep);
+    if (!r.available) { l2Mark('find', 'fail', r.message || "We don't have sufficient data for this company with us."); btn.hidden = true; msg.className = 'l2-msg warn'; msg.textContent = r.message || ''; return; }
+    const d = await api.getProfile(appId);
+    applyFinal(d.profile, d.recommendation);
+    btn.hidden = true;
+  } catch (e) { L2_STEPS.forEach(([k]) => { if (document.querySelector('#l2s-' + k)?.classList.contains('active')) l2Mark(k, 'fail', (e as Error).message); }); btn.disabled = false; msg.className = 'l2-msg warn'; msg.textContent = (e as Error).message; }
+}
+$('#l2Btn').addEventListener('click', () => { void runLevel2(); });
 
 /* ---------- form ---------- */
 const entityEl = $<HTMLInputElement>('#entity'), gstinEl = $<HTMLInputElement>('#gstin');
@@ -330,6 +410,8 @@ async function start(body: StartBody | null): Promise<void> {
   btn.disabled = true; btn.textContent = 'Starting verification… this can take a minute or two';  // the server may answer only when the run is over
   let res;
   live = null; liveResult = null;
+  $('#l2panel').hidden = true;
+  $<HTMLButtonElement>('#l2Btn').hidden = true; $('#l2Msg').textContent = '';
   try {
     if (cfg.stream_start) { live = await api.startLive(body); res = live.started; }  // serverless host: one streaming request
     else res = await api.startVerification(body);

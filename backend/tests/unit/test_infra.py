@@ -1,7 +1,6 @@
 import pytest
 
 from backend.app.config import Settings
-from backend.app.utils.url_safety import check_public_url
 from backend.app.schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from backend.app.services import citation_validator as cv
 from backend.app.services import evidence_aggregator as agg
@@ -9,6 +8,7 @@ from backend.app.services import report_service
 from backend.app.services.storage_service import Storage
 from backend.app.utils.exceptions import AppError
 from backend.app.utils.identifiers import new_id
+from backend.app.utils.url_safety import check_public_url
 
 
 def test_storage_atomic_roundtrip_and_isolation(tmp_path):

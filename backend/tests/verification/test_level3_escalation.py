@@ -58,7 +58,7 @@ def test_probe42_not_called_when_free_levels_verified_everything(tmp_path, monke
 
 def test_without_free_evidence_every_probe42_item_is_a_gap(tmp_path, monkeypatch):
     calls, esc = _run(tmp_path, monkeypatch, None)  # real gap check on empty research: nothing verified
-    assert calls["probe42"] == 1 and {"nationality", "land_border", "registered_office", "directors"} <= set(esc[0]["metadata"]["items"])
+    assert calls["probe42"] == 1 and {"t02", "t08", "t09", "t18", "t22"} <= set(esc[0]["metadata"]["items"])
 
 
 def test_level3_is_off_by_default(tmp_path, monkeypatch):
