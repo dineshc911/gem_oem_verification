@@ -362,7 +362,8 @@
               "label": "Country of incorporation",
               "prefix": [
                 "company.registered_address"
-              ]
+              ],
+              "india": "addr"
             },
             {
               "label": "Registration number (CIN)",
@@ -398,25 +399,29 @@
               "label": "Parent company named",
               "prefix": [
                 "holder.pct:"
-              ]
+              ],
+              "india": "holder"
             },
             {
               "label": "Parent registration number",
               "prefix": [
                 "holder.regno:"
-              ]
+              ],
+              "india": "holder"
             },
             {
               "label": "Parent incorporation country",
               "prefix": [
                 "holder.country:"
-              ]
+              ],
+              "india": "value"
             },
             {
               "label": "Shareholding percentage",
               "prefix": [
                 "holder.pct:"
-              ]
+              ],
+              "india": "holder"
             }
           ]
         },
@@ -432,19 +437,22 @@
               "label": "Direct shareholders and their holdings",
               "prefix": [
                 "holder.pct:"
-              ]
+              ],
+              "india": "holder"
             },
             {
               "label": "Country of each controlling entity",
               "prefix": [
                 "holder.country:"
-              ]
+              ],
+              "india": "value"
             },
             {
               "label": "Board and management on record",
               "prefix": [
-                "director."
-              ]
+                "director.nationality:"
+              ],
+              "india": "value"
             }
           ]
         },
@@ -460,20 +468,23 @@
               "label": "Shareholders and percentages",
               "prefix": [
                 "holder.pct:"
-              ]
+              ],
+              "india": "holder"
             },
             {
               "label": "Beneficial owner identified with nationality",
               "prefix": [
                 "person.nationality:"
-              ]
+              ],
+              "india": "value"
             },
             {
               "label": "Owner location or country",
               "prefix": [
                 "person.nationality:",
                 "holder.country:"
-              ]
+              ],
+              "india": "value"
             }
           ]
         },
@@ -489,7 +500,8 @@
               "label": "Source of goods stated",
               "prefix": [
                 "goods_source"
-              ]
+              ],
+              "india": "goods"
             },
             {
               "label": "Manufacturer / product evidence",
@@ -520,7 +532,8 @@
               "prefix": [
                 "director.nationality:",
                 "person.nationality:"
-              ]
+              ],
+              "india": "value"
             }
           ]
         },
@@ -544,7 +557,8 @@
               "prefix": [
                 "consortium"
               ],
-              "vacuous_when_clear": true
+              "vacuous_when_clear": true,
+              "india": "value"
             }
           ]
         },
@@ -570,5 +584,6 @@
     "pan.",
     "cin.",
     "director.din:"
-  ]
+  ],
+  "india_note": "Land-border rows score on details that show India: incorporated, based or a citizen in India. Details for another country earn no points for that condition."
 }

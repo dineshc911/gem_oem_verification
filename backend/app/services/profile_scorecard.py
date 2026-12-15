@@ -184,6 +184,33 @@ def _cross_check(field_fallback: str, evs: list[Evidence]) -> tuple[float, int]:
     return agreement(es[0].field_name or field_fallback, [e.observed_value for e in es]), len(es)
 
 
+INDIA = re.compile(r"\bindia(?:n)?\b|\bIN\b", re.I)
+PINCODE = re.compile(r"\b[1-9]\d{5}\b")
+
+
+def _holder_of(field_name: str) -> str:
+    """'holder.pct:Acer Inc@Acer India' -> 'acer inc'."""
+    return norm(field_name.split(":", 1)[1].split("@", 1)[0]) if ":" in field_name else ""
+
+
+def _india_only(hit: list[Evidence], how: str | None, evidence: list[Evidence]) -> list[Evidence]:
+    """Land-border rows score on details that show India. `addr`: an Indian address (the word India or a PIN code). `value`: the stated
+    country or citizenship is India. `holder`: the holder this page names is itself shown to be in India by a country page. `goods`: the
+    goods are stated to be made or sourced in India. Anything else (a Taiwanese parent, say) earns nothing for that condition."""
+    if not how:
+        return hit
+    if how == "addr":
+        return [e for e in hit if INDIA.search(str(e.observed_value)) or PINCODE.search(str(e.observed_value))]
+    if how == "value":
+        return [e for e in hit if INDIA.search(str(e.observed_value))]
+    if how == "goods":
+        return [e for e in hit if re.search(r"india|own manufactur|manufactur|domestic", str(e.observed_value), re.I)]
+    if how == "holder":
+        indian = {_holder_of(e.field_name) for e in evidence if e.field_name.startswith("holder.country:") and _usable(e) and INDIA.search(str(e.observed_value))}
+        return [e for e in hit if _holder_of(e.field_name) in indian]
+    return hit
+
+
 def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict], home: tuple[str, str] | None = None) -> dict:
     kind, w = item["kind"], float(item["weight"])
     fields = item.get("fields", [])
@@ -294,6 +321,7 @@ def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict], 
             for c in item["conditions"]:
                 hit = [e for e in evidence if any(e.field_name.startswith(x) for x in c["prefix"]) and _usable(e) and e.source_url
                        and e.source_type != "format_check" and not NEGATIVE.match(str(e.observed_value))]
+                hit = _india_only(hit, c.get("india"), evidence)
                 if not hit and c.get("vacuous_when_clear") and not miss and met and r.status.value in ("PASSED", "NOT_APPLICABLE"):
                     hit = [True]  # nothing to list: no partner exists, and the page that showed that is already cited above
                 (met if hit else miss).append(c["label"])
@@ -508,7 +536,7 @@ def score_reason(it: dict) -> str:
         ok = sum(1 for c in it["conditions"] if c["met"]); tot = len(it["conditions"])
         miss = [c["label"] for c in it["conditions"] if not c["met"]]
         return (f"Full score ({pts}): all {tot} conditions are verified from cited pages." if not miss else
-                f"Partial score ({pts}): {ok} of {tot} conditions verified; not found: {', '.join(miss)}.")
+                f"Partial score ({pts}): {ok} of {tot} conditions verified from details that show India; not found or not in India: {', '.join(miss)}.")
     if it.get("conditions") and st == "not_verified":
         return f"No score ({pts}): none of the {len(it['conditions'])} conditions could be verified from a public page."
     if n == 0 and st == "verified" and it.get("kind") in ("rule", "land_border"):

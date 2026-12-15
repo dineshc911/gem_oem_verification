@@ -142,10 +142,28 @@ def test_a_rule_pass_without_any_cited_page_earns_nothing_and_t8_cites_the_rows_
     cfg = ps.load_profile_config(CFG)
     mk = lambda rid, st, ids=(): RuleResult(rule_id=rid, name=rid, clause="", status=st, mandatory=True, failure_severity="HIGH", demo_only=False, reason="r", evidence_ids=list(ids))  # noqa: E731
     pages = [ev("applicant.cin", "L32101UP1993PLC066581", "https://www.zaubacorp.com/x")]
-    pages += [ev(f, "x", "https://www.zaubacorp.com/x") for f in (  # one cited page per condition of T1-T6, so each row is fully verified
-        "applicant.name", "company.registered_address", "holder.pct:A@Acme", "holder.regno:A", "holder.country:A", "director.din:Bob",
-        "person.nationality:Bob", "director.nationality:Bob", "goods_source", "product.manufacturer")]
+    pages += [ev(f, v, "https://www.zaubacorp.com/x") for f, v in (  # one cited page per condition of T1-T6, all showing India
+        ("applicant.name", "Acme"), ("company.registered_address", "Plot 1, Bengaluru 560001, India"), ("holder.pct:A@Acme", "100"),
+        ("holder.regno:A", "U1"), ("holder.country:A", "India"), ("director.din:Bob", "1"), ("person.nationality:Bob", "India"),
+        ("director.nationality:Bob", "India"), ("goods_source", "own manufacture in India"), ("product.manufacturer", "Acme"))]
     rules = [mk(t, RuleStatus.PASSED, [pages[0].evidence_id]) for t in ("T1", "T2", "T3", "T4", "T5", "T6")] + [mk("T7", RuleStatus.NOT_APPLICABLE), mk("T8", RuleStatus.PASSED)]
     prof = ps.compute(cfg, pages, rules, {"applicant": {"name": "Acme", "country": "India", "directors": []}, "holders": [], "docs": {}}, {"effective_ownership": []}, {"China"})
     assert item(prof, "T7")["earned"] == 0 and item(prof, "T7")["status"] == "not_verified"
     assert item(prof, "T8")["earned"] == 5 and item(prof, "T8")["citations"][0]["site"] == "zaubacorp.com"
+
+
+def test_land_border_conditions_score_only_details_that_show_india():
+    from backend.app.schemas.verification import RuleResult, RuleStatus
+    cfg = ps.load_profile_config(CFG)
+    mk = lambda rid: RuleResult(rule_id=rid, name=rid, clause="", status=RuleStatus.PASSED, mandatory=True, failure_severity="HIGH", demo_only=False, reason="r", evidence_ids=[])  # noqa: E731
+    u = "https://connect.acuite.in/x"
+    pages = [ev("holder.pct:Acer Incorporated@Acme", "100", u), ev("holder.country:Acer Incorporated", "Taiwan", u),  # Taiwan: not India, earns nothing
+             ev("holder.pct:Raj Kumar@Acme", "40", u), ev("holder.country:Raj Kumar", "India", "https://www.tofler.in/y")]
+    form = {"applicant": {"name": "Acme", "country": "India", "directors": []}, "holders": [], "docs": {}}
+    prof = ps.compute(cfg, pages, [mk("T2")], form, {"effective_ownership": []}, {"China"})
+    t2 = item(prof, "T2")
+    met = {c["label"]: c["met"] for c in t2["conditions"]}
+    assert met["Parent company named"] and met["Shareholding percentage"] and met["Parent incorporation country"]  # via the Indian holder only
+    assert not met["Parent registration number"]
+    only_taiwan = ps.compute(cfg, pages[:2], [mk("T2")], form, {"effective_ownership": []}, {"China"})
+    assert item(only_taiwan, "T2")["earned"] == 0 and item(only_taiwan, "T2")["status"] == "not_verified"
