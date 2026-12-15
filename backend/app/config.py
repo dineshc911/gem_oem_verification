@@ -1,6 +1,7 @@
 """Backend settings (env / .env). Credentials are only validated for the selected execution mode."""
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -119,6 +120,8 @@ class Settings(BaseSettings):
             p = getattr(self, name)
             if not p.is_absolute():
                 setattr(self, name, (ROOT / p).resolve())
+        if os.environ.get("VERCEL") and ROOT in self.data_dir.parents:  # Vercel's deployed files are read-only; only /tmp is writable
+            self.data_dir = Path("/tmp/gem-data")
         return self
 
     def missing_live_credentials(self) -> list[str]:
