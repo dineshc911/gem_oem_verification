@@ -39,6 +39,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         from .api.frontend_gateway import register  # tools the prototype frontend calls; agents never see them (tool filter)
         register(mcp_server, lambda: app.state.container)
         mcp_app = mcp_server.http_app(path="/mcp")
+        from .agents.mcp_client import set_embedded
+        set_embedded(mcp_app, mcp_server)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

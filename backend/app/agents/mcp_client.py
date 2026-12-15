@@ -2,6 +2,9 @@
 All external research goes through the shared gem-research-mcp server; agents never call providers directly."""
 from __future__ import annotations
 
+import os
+
+from google.adk.dependencies import _httpx as httpx
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 
 from ..config import Settings
@@ -15,11 +18,33 @@ ALLOWED_TOOLS = {
     "public_intelligence": ["tavily_search", "tavily_extract", "exa_search", "exa_get_contents", "fetch_public_page", "unified_web_search"],
 }
 _open: list[McpToolset] = []
+_embedded: dict = {}  # {"app": ASGI app serving /mcp, "server": FastMCP}; set by main.create_app when the MCP is embedded
+
+
+def set_embedded(app, server) -> None:
+    _embedded.update(app=app, server=server)
+
+
+def in_process() -> bool:
+    """Serverless (Vercel) has no listening socket on backend_port, so the embedded MCP must be called in-process, not over TCP."""
+    return bool(os.environ.get("VERCEL") and _embedded)
+
+
+def in_process_server():
+    return _embedded["server"] if in_process() else None
+
+
+def _asgi_client_factory(headers=None, timeout=None, auth=None):
+    kw = {"timeout": timeout} if timeout is not None else {}
+    return httpx.AsyncClient(transport=httpx.ASGITransport(app=_embedded["app"]), base_url="http://mcp.local", headers=headers, auth=auth,
+                             follow_redirects=True, **kw)
 
 
 def make_toolset(s: Settings, agent: str) -> McpToolset:
-    ts = McpToolset(connection_params=StreamableHTTPConnectionParams(url=s.mcp_server_url, timeout=float(s.http_timeout_seconds),
-                                                                     sse_read_timeout=float(s.agent_timeout_seconds)),
+    extra = {"httpx_client_factory": _asgi_client_factory} if in_process() else {}
+    url = "http://mcp.local/mcp" if extra else s.mcp_server_url
+    ts = McpToolset(connection_params=StreamableHTTPConnectionParams(url=url, timeout=float(s.http_timeout_seconds),
+                                                                     sse_read_timeout=float(s.agent_timeout_seconds), **extra),
                     tool_filter=ALLOWED_TOOLS[agent])
     _open.append(ts)
     return ts

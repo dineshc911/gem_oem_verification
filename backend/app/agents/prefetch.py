@@ -89,7 +89,8 @@ async def run(mcp_url: str, calls: dict[str, list[tuple[str, dict]]], emit, time
     if not flat:
         return results, urls, providers
 
-    async with Client(mcp_url, timeout=timeout) as c:
+    from .mcp_client import in_process_server
+    async with Client(in_process_server() or mcp_url, timeout=timeout) as c:
         async def one(agent: str, tool: str, args: dict) -> None:
             emit("tool.started", f"{tool} (prefetch)", agent_name=agent, tool_name=tool, metadata={"prefetch": True})
             t0 = time.monotonic()
