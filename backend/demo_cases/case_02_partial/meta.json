@@ -1,0 +1,7 @@
+{
+  "case_id": "case_02_partial",
+  "title": "Partial verification",
+  "expected": "NEEDS_HUMAN_VERIFICATION",
+  "description": "CAPTCHA / login-restricted portals and missing records leave fields UNVERIFIED.",
+  "synthetic": true
+}

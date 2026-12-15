@@ -1,0 +1,232 @@
+{
+  "version": "om-2023-02-23-demo-1",
+  "approved": false,
+  "note": "T1-T8 derive from OM F.7/10/2021-PPD (23.02.2023) clauses 12, 13, 20 as read in the scorecard document. Provisional, demo-only until GeM approves.",
+  "rules": [
+    {
+      "rule_id": "T1",
+      "name": "Incorporation",
+      "clause": "12(a)",
+      "description": "Entity incorporated/registered in a land-border country",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "country",
+        "cin"
+      ],
+      "accepted_evidence": [
+        "official_registry",
+        "declaration"
+      ],
+      "operator": "not_in_set",
+      "threshold": "border_countries",
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(a)",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    },
+    {
+      "rule_id": "T2",
+      "name": "Subsidiary",
+      "clause": "12(b)",
+      "description": "Subsidiary of a land-border entity (>50% working rule, to confirm)",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "shareholders"
+      ],
+      "accepted_evidence": [
+        "official_registry",
+        "annexure"
+      ],
+      "operator": "lte",
+      "threshold": 50,
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(b)",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    },
+    {
+      "rule_id": "T3",
+      "name": "Substantial control",
+      "clause": "12(c)",
+      "description": "Shareholder >25% (15% for partnership/trust) or director tests 25/50/50",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "shareholders",
+        "directors"
+      ],
+      "accepted_evidence": [
+        "official_registry",
+        "annexure",
+        "id_copy"
+      ],
+      "operator": "lte",
+      "threshold": 25,
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(c); Vendor Validation Policy Annexure V",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    },
+    {
+      "rule_id": "T4",
+      "name": "Beneficial owner",
+      "clause": "12(d),13",
+      "description": "Natural person from land-border country with effective ownership above limit",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "shareholders",
+        "nationality_proof"
+      ],
+      "accepted_evidence": [
+        "official_registry",
+        "id_copy"
+      ],
+      "operator": "lte",
+      "threshold": 25,
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(d), 13",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "CRITICAL"
+    },
+    {
+      "rule_id": "T5",
+      "name": "Agent",
+      "clause": "12(e),14",
+      "description": "Seller buys finished goods from land-border entity and resupplies",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "goods_source"
+      ],
+      "accepted_evidence": [
+        "declaration",
+        "invoices"
+      ],
+      "operator": "not_equals",
+      "threshold": "finished_lb",
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION",
+        "SPARES_AND_SERVICE"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(e), 14",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    },
+    {
+      "rule_id": "T6",
+      "name": "Citizenship",
+      "clause": "12(f)",
+      "description": "Owners/directors who are land-border citizens (limits in T3/T4)",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "nationality_proof"
+      ],
+      "accepted_evidence": [
+        "id_copy"
+      ],
+      "operator": "not_in_set",
+      "threshold": "border_countries",
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(f)",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    },
+    {
+      "rule_id": "T7",
+      "name": "Consortium/JV",
+      "clause": "12(g)",
+      "description": "Consortium or JV with a land-border member",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "consortium"
+      ],
+      "accepted_evidence": [
+        "declaration"
+      ],
+      "operator": "not_equals",
+      "threshold": "yes",
+      "mandatory": true,
+      "exceptions": [
+        "DPIIT_REGISTRATION"
+      ],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.12(g)",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "MEDIUM"
+    },
+    {
+      "rule_id": "T8",
+      "name": "Registration",
+      "clause": "20",
+      "description": "Valid DPIIT registration when a link is found",
+      "seller_types": [
+        "OEM",
+        "Reseller"
+      ],
+      "required_fields": [
+        "dpiit"
+      ],
+      "accepted_evidence": [
+        "declaration",
+        "official_registry"
+      ],
+      "operator": "valid_on_date",
+      "threshold": null,
+      "mandatory": true,
+      "exceptions": [],
+      "effective_date": "2023-02-23",
+      "policy_reference": "OM cl.19, 20",
+      "version": "1",
+      "missing_evidence_behavior": "UNRESOLVED",
+      "failure_severity": "HIGH"
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+{
+  "applicant": {
+    "role": "Reseller",
+    "name": "Meridian Tech Distributors Pvt Ltd",
+    "type": "Company",
+    "cin": "U51909DL2018PTC334455",
+    "pan": "AAECM4455Q",
+    "gstin": "07AAECM4455Q1Z8",
+    "country": "India",
+    "countryProof": "verified",
+    "brand": "NovaCam",
+    "category": "CCTV and surveillance cameras",
+    "directors": [
+      {
+        "name": "Rajiv Malhotra",
+        "nationality": "India",
+        "kind": "Executive",
+        "proof": "passport"
+      },
+      {
+        "name": "Neha Malhotra",
+        "nationality": "India",
+        "kind": "Non-independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Zhang Wei",
+        "nationality": "China",
+        "kind": "Non-independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Li Na",
+        "nationality": "China",
+        "kind": "Non-independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Mohan Das",
+        "nationality": "India",
+        "kind": "Independent",
+        "proof": "passport"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "name": "Hanwei Technology Co Ltd",
+      "country": "China",
+      "proof": "passport",
+      "directors": [
+        {
+          "name": "Zhang Wei",
+          "nationality": "China",
+          "kind": "Executive",
+          "proof": "passport"
+        },
+        {
+          "name": "Li Na",
+          "nationality": "China",
+          "kind": "Non-independent",
+          "proof": "passport"
+        }
+      ]
+    }
+  ],
+  "holders": [
+    {
+      "heldIn": "Meridian Tech Distributors Pvt Ltd",
+      "name": "Hanwei Technology Co Ltd",
+      "kind": "company",
+      "country": "China",
+      "pct": 40,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Meridian Tech Distributors Pvt Ltd",
+      "name": "Rajiv Malhotra",
+      "kind": "person",
+      "country": "India",
+      "pct": 35,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Meridian Tech Distributors Pvt Ltd",
+      "name": "Neha Malhotra",
+      "kind": "person",
+      "country": "India",
+      "pct": 25,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Hanwei Technology Co Ltd",
+      "name": "Zhang Wei",
+      "kind": "person",
+      "country": "China",
+      "pct": 80,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Hanwei Technology Co Ltd",
+      "name": "Li Na",
+      "kind": "person",
+      "country": "China",
+      "pct": 20,
+      "proof": "passport"
+    }
+  ],
+  "docs": {
+    "ann1": true,
+    "ann2": true,
+    "annV": false,
+    "maf": true,
+    "signatory": "auditor",
+    "agreements": "none",
+    "source": "finished_lb",
+    "sourceDoc": true,
+    "consortium": "na",
+    "dpiit": {
+      "has": false,
+      "number": "",
+      "validTo": ""
+    }
+  },
+  "profile": {
+    "name": "Meridian Tech Distributors Pvt Ltd",
+    "pan": "AAECM4455R",
+    "gstin": "07AAECM4455Q1Z8"
+  },
+  "mca": {
+    "legalName": "Meridian Tech Distributors Private Limited",
+    "status": "Active",
+    "country": "India",
+    "directorCount": 5
+  }
+}

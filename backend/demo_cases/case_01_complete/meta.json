@@ -1,0 +1,7 @@
+{
+  "case_id": "case_01_complete",
+  "title": "Complete verification",
+  "expected": "RECOMMEND_APPROVAL",
+  "description": "All submitted values match reliable (synthetic) evidence.",
+  "synthetic": true
+}

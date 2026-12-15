@@ -1,0 +1,130 @@
+{
+  "applicant": {
+    "role": "OEM",
+    "name": "Sunrise Electronics Pvt Ltd",
+    "type": "Company",
+    "cin": "U32109TN2015PTC098765",
+    "pan": "AAACS1234F",
+    "gstin": "33AAACS1234F1Z5",
+    "country": "India",
+    "countryProof": "verified",
+    "brand": "SunTech",
+    "category": "LED lighting products",
+    "directors": [
+      {
+        "name": "Ramesh Iyer",
+        "nationality": "India",
+        "kind": "Executive",
+        "proof": "verified"
+      },
+      {
+        "name": "Meena Iyer",
+        "nationality": "India",
+        "kind": "Non-independent",
+        "proof": "verified"
+      },
+      {
+        "name": "Suresh Nair",
+        "nationality": "India",
+        "kind": "Independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Anita Rao",
+        "nationality": "India",
+        "kind": "Independent",
+        "proof": "passport"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "name": "Kavya Capital Pvt Ltd",
+      "country": "India",
+      "proof": "verified",
+      "directors": [
+        {
+          "name": "Kavya Rao",
+          "nationality": "India",
+          "kind": "Executive",
+          "proof": "passport"
+        },
+        {
+          "name": "Arun Rao",
+          "nationality": "India",
+          "kind": "Non-independent",
+          "proof": "passport"
+        }
+      ]
+    }
+  ],
+  "holders": [
+    {
+      "heldIn": "Sunrise Electronics Pvt Ltd",
+      "name": "Ramesh Iyer",
+      "kind": "person",
+      "country": "India",
+      "pct": 55,
+      "proof": "verified"
+    },
+    {
+      "heldIn": "Sunrise Electronics Pvt Ltd",
+      "name": "Meena Iyer",
+      "kind": "person",
+      "country": "India",
+      "pct": 25,
+      "proof": "verified"
+    },
+    {
+      "heldIn": "Sunrise Electronics Pvt Ltd",
+      "name": "Kavya Capital Pvt Ltd",
+      "kind": "company",
+      "country": "India",
+      "pct": 20,
+      "proof": "verified"
+    },
+    {
+      "heldIn": "Kavya Capital Pvt Ltd",
+      "name": "Kavya Rao",
+      "kind": "person",
+      "country": "India",
+      "pct": 60,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Kavya Capital Pvt Ltd",
+      "name": "Arun Rao",
+      "kind": "person",
+      "country": "India",
+      "pct": 40,
+      "proof": "passport"
+    }
+  ],
+  "docs": {
+    "ann1": true,
+    "ann2": true,
+    "annV": false,
+    "maf": false,
+    "signatory": "director",
+    "agreements": "none",
+    "source": "own",
+    "sourceDoc": true,
+    "consortium": "na",
+    "dpiit": {
+      "has": false,
+      "number": "",
+      "validTo": ""
+    }
+  },
+  "profile": {
+    "name": "Sunrise Electronics Pvt Ltd",
+    "pan": "AAACS1234F",
+    "gstin": "33AAACS1234F1Z5"
+  },
+  "mca": {
+    "legalName": "Sunrise Electronics Private Limited",
+    "status": "Active",
+    "country": "India",
+    "directorCount": 4
+  }
+}

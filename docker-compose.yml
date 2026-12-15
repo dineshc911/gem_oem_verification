@@ -1,0 +1,15 @@
+services:
+  backend:   # API + embedded research MCP server at /mcp (single deployment)
+    build: { context: ., dockerfile: backend/Dockerfile }
+    env_file: [backend/.env]
+    environment: { BACKEND_HOST: 0.0.0.0, DATA_DIR: /data, CONFIG_DIR: /app/backend/config, EMBED_MCP: "true" }
+    volumes: ["./backend/data:/data"]
+    ports: ["8000:8000"]
+  mcp:       # optional standalone research server: docker compose --profile standalone up, then set EMBED_MCP=false
+    profiles: [standalone]
+    build: { context: ., dockerfile: backend/Dockerfile }
+    command: ["python", "-m", "backend.app.mcp_server.server"]
+    env_file: [backend/.env]
+    environment: { MCP_SERVER_HOST: 0.0.0.0, DATA_DIR: /data }
+    volumes: ["./backend/data:/data"]
+    ports: ["8001:8001"]

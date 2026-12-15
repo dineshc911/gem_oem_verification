@@ -1,0 +1,128 @@
+{
+  "applicant": {
+    "role": "OEM",
+    "name": "Delta Pumps & Systems Ltd",
+    "type": "Company",
+    "cin": "U29120GJ2012PLC070123",
+    "pan": "AABCD5678K",
+    "gstin": "24AABCD5678K1Z2",
+    "country": "India",
+    "countryProof": "verified",
+    "brand": "DeltaFlow",
+    "category": "Industrial water pumps",
+    "directors": [
+      {
+        "name": "Dinesh Pillai",
+        "nationality": "India",
+        "kind": "Executive",
+        "proof": "passport"
+      },
+      {
+        "name": "Priya Menon",
+        "nationality": "India",
+        "kind": "Non-independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Arjun Reddy",
+        "nationality": "India",
+        "kind": "Independent",
+        "proof": "passport"
+      },
+      {
+        "name": "Sana Khan",
+        "nationality": "India",
+        "kind": "Independent",
+        "proof": "declaration"
+      },
+      {
+        "name": "Chen Hao",
+        "nationality": "China",
+        "kind": "Non-independent",
+        "proof": "passport"
+      }
+    ]
+  },
+  "entities": [
+    {
+      "name": "Orion Industrial Holdings Pvt Ltd",
+      "country": "India",
+      "proof": "declaration",
+      "directors": [
+        {
+          "name": "Vikram Shah",
+          "nationality": "",
+          "kind": "Executive",
+          "proof": "none"
+        },
+        {
+          "name": "Rohan Shah",
+          "nationality": "India",
+          "kind": "Non-independent",
+          "proof": "passport"
+        }
+      ]
+    }
+  ],
+  "holders": [
+    {
+      "heldIn": "Delta Pumps & Systems Ltd",
+      "name": "Orion Industrial Holdings Pvt Ltd",
+      "kind": "company",
+      "country": "India",
+      "pct": 70,
+      "proof": "declaration"
+    },
+    {
+      "heldIn": "Delta Pumps & Systems Ltd",
+      "name": "Priya Menon",
+      "kind": "person",
+      "country": "India",
+      "pct": 30,
+      "proof": "passport"
+    },
+    {
+      "heldIn": "Orion Industrial Holdings Pvt Ltd",
+      "name": "Vikram Shah",
+      "kind": "person",
+      "country": "",
+      "pct": 51,
+      "proof": "none"
+    },
+    {
+      "heldIn": "Orion Industrial Holdings Pvt Ltd",
+      "name": "Rohan Shah",
+      "kind": "person",
+      "country": "India",
+      "pct": 49,
+      "proof": "passport"
+    }
+  ],
+  "docs": {
+    "ann1": true,
+    "ann2": true,
+    "annV": false,
+    "maf": false,
+    "signatory": "director",
+    "agreements": "not_declared",
+    "source": "own",
+    "sourceDoc": true,
+    "consortium": "na",
+    "dpiit": {
+      "has": false,
+      "number": "",
+      "validTo": ""
+    }
+  },
+  "profile": {
+    "name": "Delta Pumps and Systems Limited",
+    "pan": "AABCD5678K",
+    "gstin": "24AABCD5678K1Z2"
+  },
+  "mca": {
+    "legalName": "Delta Pumps and Systems Limited",
+    "status": "Active",
+    "country": "India",
+    "directorCount": 5
+  }
+}

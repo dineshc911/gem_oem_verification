@@ -1,0 +1,421 @@
+{
+  "version": "profile-2026-12-14-table31-2",
+  "status": "PROPOSED_NOT_APPROVED",
+  "note": "OEM profile trust score (31 checks, 100 points: land border 45, government records 35, business and digital 10, social media and news 10). Open-source web search and web fetch only; at most 2 websites are cited per check. Informational: it never approves or rejects.",
+  "item_kinds": {
+    "match": "Submitted vs observed (deterministic re-verification): MATCHED = full, PARTIALLY_MATCHED = half, MISMATCHED/CONFLICTING = 0 and flagged, otherwise a gap.",
+    "any_match": "Like match, using the best of several fields (e.g. any marketplace).",
+    "observed": "A fact recorded from an accessible source: full when the source reliability is >= 0.5, half below that; a gap when absent.",
+    "status": "An observed status: full if it contains a good word, 0 and a hard flag if it contains a bad word, half otherwise.",
+    "prefix_match": "Share of matched records among all fields with this prefix (e.g. every director's nationality).",
+    "land_border": "From the deterministic T1-T8 rules: PASSED = full, UNRESOLVED = half, FAILED = 0 and a hard flag.",
+    "prefix_observed": "A fact recorded for at least one record with this prefix (e.g. a DIN on record for a director).",
+    "prefix_observed_share": "Share of records (e.g. each director's nationality) with a value recorded from an accessible source.",
+    "rule": "One land-border rule (T1-T8) from the deterministic rule engine: PASSED / NOT_APPLICABLE = full, UNRESOLVED = no points (data not available in open source), FAILED = 0 and a hard flag."
+  },
+  "sections": [
+    {
+      "id": "gov",
+      "title": "Official Government Records",
+      "subtitle": "CIN, MCA, GST, PAN, directors (open-source pages)",
+      "agents": [
+        "government"
+      ],
+      "short": "Government records",
+      "items": [
+        {
+          "id": "cin_format",
+          "label": "CIN / LLPIN format",
+          "kind": "observed",
+          "weight": 2,
+          "check": "Valid format; listed or unlisted, state, year, foreign subsidiary",
+          "fields": [
+            "cin.format"
+          ],
+          "cite_from": [
+            "applicant.cin"
+          ]
+        },
+        {
+          "id": "cin",
+          "label": "CIN on public record",
+          "kind": "observed",
+          "weight": 3,
+          "check": "The CIN appears on public company pages",
+          "fields": [
+            "applicant.cin"
+          ],
+          "flag_on_mismatch": "CIN does not match the public record"
+        },
+        {
+          "id": "legal_name",
+          "label": "Registered name",
+          "kind": "match",
+          "weight": 3,
+          "check": "The name entered matches the registered name",
+          "fields": [
+            "applicant.name"
+          ],
+          "flag_on_mismatch": "Legal name does not match the public record"
+        },
+        {
+          "id": "company_status",
+          "label": "Company status",
+          "kind": "status",
+          "weight": 5,
+          "check": "Active, strike-off, under liquidation",
+          "fields": [
+            "mca.status"
+          ],
+          "good": [
+            "active"
+          ],
+          "bad": [
+            "strike",
+            "struck",
+            "dissolved",
+            "liquidation",
+            "dormant",
+            "amalgamated",
+            "cirp",
+            "insolven"
+          ],
+          "flag": "Company is not active on MCA"
+        },
+        {
+          "id": "incorporation",
+          "label": "Incorporation date",
+          "kind": "observed",
+          "weight": 2,
+          "check": "When the company was registered",
+          "fields": [
+            "company.incorporation_date"
+          ]
+        },
+        {
+          "id": "registered_office",
+          "label": "Registered office",
+          "kind": "observed",
+          "weight": 2,
+          "check": "Registered address",
+          "fields": [
+            "company.registered_address"
+          ]
+        },
+        {
+          "id": "business_activity",
+          "label": "Nature of business",
+          "kind": "observed",
+          "weight": 1,
+          "check": "NIC code, class, category",
+          "fields": [
+            "company.business_activity"
+          ]
+        },
+        {
+          "id": "filings_capital",
+          "label": "Filings and capital",
+          "kind": "observed",
+          "weight": 2,
+          "check": "Last AGM, balance sheet, paid-up and authorised capital",
+          "fields": [
+            "company.filings_capital"
+          ]
+        },
+        {
+          "id": "gst_registrations",
+          "label": "GST registrations",
+          "kind": "observed",
+          "weight": 3,
+          "check": "Every GSTIN under the company's PAN, with its state",
+          "fields": [
+            "gst.registrations"
+          ]
+        },
+        {
+          "id": "gst_status",
+          "label": "GST status",
+          "kind": "status",
+          "weight": 3,
+          "check": "Active or cancelled in each state",
+          "fields": [
+            "gst.status"
+          ],
+          "good": [
+            "active"
+          ],
+          "bad": [
+            "cancel",
+            "suspend",
+            "inactive"
+          ],
+          "flag": "GST registration is not active"
+        },
+        {
+          "id": "pan",
+          "label": "Company PAN",
+          "kind": "observed",
+          "weight": 2,
+          "check": "PAN taken from the GSTINs",
+          "fields": [
+            "applicant.pan",
+            "pan.format"
+          ],
+          "flag_on_mismatch": "PAN does not match the public record"
+        },
+        {
+          "id": "directors",
+          "label": "Directors on record",
+          "kind": "observed",
+          "weight": 4,
+          "check": "Current directors (MCA)",
+          "fields": [
+            "company.directors",
+            "mca.directorCount"
+          ]
+        },
+        {
+          "id": "din",
+          "label": "Director DINs",
+          "kind": "prefix_observed",
+          "weight": 3,
+          "check": "DIN for each director",
+          "prefix": "director.din:"
+        }
+      ]
+    },
+    {
+      "id": "biz",
+      "title": "Business & Digital Presence",
+      "subtitle": "Website, contacts, marketplaces & products",
+      "agents": [
+        "digital_presence"
+      ],
+      "short": "Business and digital",
+      "items": [
+        {
+          "id": "website",
+          "label": "Official website",
+          "kind": "any_match",
+          "fields": [
+            "website.official",
+            "public_presence"
+          ],
+          "weight": 3,
+          "check": "Website exists and names the company"
+        },
+        {
+          "id": "domain_age",
+          "label": "Domain registration",
+          "kind": "observed",
+          "fields": [
+            "website.domain_registered"
+          ],
+          "weight": 1,
+          "check": "Domain age and registrar",
+          "cite_from": [
+            "website.official"
+          ]
+        },
+        {
+          "id": "https",
+          "label": "Secure website (HTTPS)",
+          "kind": "match",
+          "fields": [
+            "website.https"
+          ],
+          "weight": 1,
+          "check": "Secure website",
+          "cite_from": [
+            "website.official"
+          ]
+        },
+        {
+          "id": "contact",
+          "label": "Contact details on website",
+          "kind": "observed",
+          "fields": [
+            "website.contact",
+            "website.address"
+          ],
+          "weight": 1,
+          "check": "Email, phone and address on the website",
+          "lenient": true
+        },
+        {
+          "id": "marketplaces",
+          "label": "Marketplaces & B2B listings",
+          "kind": "any_match",
+          "fields": [
+            "marketplace.amazon",
+            "marketplace.flipkart",
+            "marketplace.indiamart",
+            "marketplace.tradeindia"
+          ],
+          "weight": 2,
+          "check": "Amazon, Flipkart, IndiaMART, TradeIndia",
+          "lenient": true
+        },
+        {
+          "id": "product",
+          "label": "Brand / manufacturer evidence",
+          "kind": "any_match",
+          "fields": [
+            "product.brand",
+            "product.manufacturer"
+          ],
+          "weight": 2,
+          "check": "Proof the company makes or owns the brand",
+          "lenient": true
+        }
+      ]
+    },
+    {
+      "id": "media",
+      "title": "Social Media & News",
+      "subtitle": "LinkedIn, Instagram, YouTube & news",
+      "agents": [
+        "media",
+        "public_intelligence"
+      ],
+      "short": "Social media and news",
+      "items": [
+        {
+          "id": "linkedin",
+          "label": "LinkedIn",
+          "kind": "match",
+          "fields": [
+            "social.linkedin"
+          ],
+          "weight": 2,
+          "check": "Company page exists and matches the name",
+          "lenient": true
+        },
+        {
+          "id": "other_social",
+          "label": "Instagram / YouTube / Facebook / X",
+          "kind": "any_match",
+          "fields": [
+            "social.instagram",
+            "social.youtube",
+            "social.facebook",
+            "social.x"
+          ],
+          "weight": 1,
+          "check": "Instagram, YouTube, Facebook, X",
+          "lenient": true
+        },
+        {
+          "id": "news",
+          "label": "News coverage",
+          "kind": "observed",
+          "fields": [
+            "news.coverage",
+            "news.ownership_change"
+          ],
+          "weight": 2,
+          "check": "Relevant news, including ownership changes",
+          "lenient": true
+        },
+        {
+          "id": "adverse",
+          "label": "Adverse media check",
+          "kind": "match",
+          "fields": [
+            "news.adverse"
+          ],
+          "weight": 5,
+          "flag_on_mismatch": "Possible adverse media: an officer must read the article",
+          "check": "Fraud, raids, blacklisting, probes"
+        }
+      ]
+    },
+    {
+      "id": "dir",
+      "title": "Director & Shareholding Details",
+      "subtitle": "Land-border tests T1-T8 (ownership, control, citizenship), checked last",
+      "agents": [
+        "ownership"
+      ],
+      "short": "Land border",
+      "items": [
+        {
+          "id": "T1",
+          "label": "T1 Incorporation",
+          "kind": "rule",
+          "weight": 5,
+          "check": "Is the company incorporated in a land-border country?",
+          "rule_id": "T1"
+        },
+        {
+          "id": "T2",
+          "label": "T2 Subsidiary",
+          "kind": "rule",
+          "weight": 5,
+          "check": "Is it a subsidiary (over 50%) of a land-border entity?",
+          "rule_id": "T2"
+        },
+        {
+          "id": "T3",
+          "label": "T3 Substantial control",
+          "kind": "rule",
+          "weight": 7,
+          "check": "Any land-border shareholder over 25% (15% for a partnership or trust); director tests 25/50/50",
+          "rule_id": "T3"
+        },
+        {
+          "id": "T4",
+          "label": "T4 Beneficial owner",
+          "kind": "rule",
+          "weight": 12,
+          "check": "A land-border citizen effectively owns above the limit, including indirect holdings",
+          "rule_id": "T4"
+        },
+        {
+          "id": "T5",
+          "label": "T5 Agent",
+          "kind": "rule",
+          "weight": 3,
+          "check": "Buys finished goods from a land-border entity and resells them",
+          "rule_id": "T5"
+        },
+        {
+          "id": "T6",
+          "label": "T6 Citizenship",
+          "kind": "rule",
+          "weight": 6,
+          "check": "Any owner or director is a land-border citizen",
+          "rule_id": "T6"
+        },
+        {
+          "id": "T7",
+          "label": "T7 Consortium / JV",
+          "kind": "rule",
+          "weight": 2,
+          "check": "Any JV or consortium partner from a land-border country",
+          "rule_id": "T7"
+        },
+        {
+          "id": "T8",
+          "label": "T8 DPIIT registration",
+          "kind": "rule",
+          "weight": 5,
+          "check": "Valid DPIIT registration if a link is found",
+          "rule_id": "T8"
+        }
+      ]
+    }
+  ],
+  "presence_prefixes": [
+    "website.",
+    "marketplace.",
+    "social.",
+    "news.",
+    "company.",
+    "gst.",
+    "gstin.",
+    "pan.",
+    "cin.",
+    "director.din:"
+  ]
+}

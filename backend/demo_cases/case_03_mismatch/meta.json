@@ -1,0 +1,7 @@
+{
+  "case_id": "case_03_mismatch",
+  "title": "Confirmed mismatches",
+  "expected": "RECOMMEND_REJECTION",
+  "description": "Synthetic evidence confirms a mandatory demo condition failure.",
+  "synthetic": true
+}

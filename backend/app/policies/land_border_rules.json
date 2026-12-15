@@ -1,0 +1,20 @@
+{
+  "policy_name": "land_border_screening",
+  "policy_version": "DRAFT-0",
+  "approved_by_compliance": false,
+  "approved_on": null,
+  "note": "DRAFT, NOT APPROVED. Country list, aliases, thresholds and exemptions must be set and approved by the compliance team. Until approved_by_compliance is true the engine never returns a final VERIFIED land-border result.",
+  "countries": [
+    {"name": "China", "aliases": ["CHINA", "CHINESE", "PEOPLES REPUBLIC OF CHINA", "PRC", "CN", "CHN"], "applies": true},
+    {"name": "Pakistan", "aliases": ["PAKISTAN", "PAKISTANI", "PK", "PAK"], "applies": true},
+    {"name": "Bangladesh", "aliases": ["BANGLADESH", "BANGLADESHI", "BD", "BGD"], "applies": true},
+    {"name": "Nepal", "aliases": ["NEPAL", "NEPALESE", "NEPALI", "NP", "NPL"], "applies": true},
+    {"name": "Bhutan", "aliases": ["BHUTAN", "BHUTANESE", "BT", "BTN"], "applies": true},
+    {"name": "Myanmar", "aliases": ["MYANMAR", "BURMA", "BURMESE", "MM", "MMR"], "applies": true},
+    {"name": "Afghanistan", "aliases": ["AFGHANISTAN", "AFGHAN", "AF", "AFG"], "applies": true}
+  ],
+  "india_aliases": ["INDIA", "INDIAN", "IN", "IND", "REPUBLIC OF INDIA", "BHARAT"],
+  "beneficial_ownership_threshold_pct": null,
+  "exemptions": [],
+  "stale_data_days": 180
+}

@@ -1,0 +1,47 @@
+[project]
+name = "gem-oem-verification"
+version = "0.1.0"
+description = "GeM AI-powered OEM verification backend (POC)"
+requires-python = ">=3.12,!=3.14.1"  # networkx 3.7 needs >=3.12 and skips 3.14.1
+dependencies = [
+    "fastapi==0.165.2",
+    "fastmcp==4.2.7",
+    "filelock==4.3.3",
+    "google-adk==2.16.0",
+    "httpx==0.29.0",
+    "litellm==1.112.2",
+    "mcp==2.3.0",
+    "networkx==3.7",
+    "openpyxl==3.1.5",
+    "pydantic-settings==2.16.4",
+    "pydantic==2.14.4",
+    "pypdf==7.2.0",
+    "python-dotenv==1.2.4",
+    "python-multipart==0.0.34",
+    "RapidFuzz==3.14.7",
+    "sse-starlette==3.7.1",
+    "trafilatura==2.4.0",
+    "uvicorn==0.55.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest-asyncio==1.5.0",
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["live: calls real provider APIs and spends credits (deselected by default)"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "B008"]

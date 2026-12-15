@@ -1,0 +1,18 @@
+{
+  "version": "scorecard-2026-12-02",
+  "status": "PROPOSED_NOT_APPROVED",
+  "source": "Land_border_compliance_scorecard_formatted.docx (as of 2 December 2026)",
+  "weights": {
+    "OEM":      {"T1": 10, "T2": 10, "T3": 15, "T4": 30, "T5": 8,  "T6": 12, "T7": 5, "T8": 10},
+    "Reseller": {"T1": 10, "T2": 8,  "T3": 12, "T4": 30, "T5": 15, "T6": 12, "T7": 5, "T8": 8}
+  },
+  "confidence_parts": {"evidence": 0.45, "chain": 0.25, "consistency": 0.20, "documents": 0.10},
+  "evidence_ladder": {"verified": 95, "passport": 80, "declaration": 45, "none": 5},
+  "cannot_confirm_multiplier": 0.6,
+  "weakest_link": {"tests": ["T4", "T6"], "below": 50, "cap": 60},
+  "thresholds": {"clear_min": 85, "review_min": 60},
+  "ownership_limits": {"company_llp": 25, "partnership_trust_association": 15},
+  "director_limits": {"non_independent_max": 25, "independent_below": 50, "all_below": 50},
+  "subsidiary_threshold_pct": 50,
+  "border_countries": ["China", "Pakistan", "Bangladesh", "Nepal", "Bhutan", "Myanmar", "Afghanistan"]
+}

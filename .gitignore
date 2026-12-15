@@ -1,0 +1,19 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.pytest_cache/
+.ruff_cache/
+backend/data/applications/*
+backend/data/cache/*
+backend/data/logs/*
+*.lock
+*.corrupt
+!backend/data/**/.gitkeep
+
+# local credential files
+*SANDBOX KEY*.json
+.claude/
+
+node_modules/
+frontend/dist/

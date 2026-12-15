@@ -1,0 +1,98 @@
+"""The OEM verification screen (/ui) and the small API it uses.
+
+/ui serves the built TypeScript frontend (frontend/dist, produced by `npm run build` in frontend/). The screen sends an
+entity name and ID (or picks a synthetic demo case), follows the existing SSE stream, then reads the deterministic
+profile score. The old static/ui.html is no longer served.
+"""
+from __future__ import annotations
+
+import json
+
+from fastapi import APIRouter, Depends
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel, Field
+
+from ..agents.keys import AGENT_KEYS, AGENT_LABELS
+from ..config import ROOT
+from ..dependencies import Container, container
+from ..schemas.application import ApplicationCreate, ApplicationForm
+from ..services.profile_scorecard import load_profile_config
+from ..utils.exceptions import AppError, NotFound
+
+router = APIRouter(tags=["ui"])
+DIST = ROOT.parent / "frontend" / "dist"  # ROOT is backend/; the frontend sits beside it
+DEMO = ROOT / "demo_cases"
+
+
+class UiStart(BaseModel):
+    entity_name: str = Field(default="", max_length=200)
+    gstin: str = Field(default="", max_length=21)  # holds a 15-char GSTIN or a 21-char CIN
+    demo_case_id: str | None = None
+
+
+@router.get("/ui", response_class=HTMLResponse, include_in_schema=False)
+def page():
+    index = DIST / "index.html"
+    if not index.exists():
+        return HTMLResponse("<h3>Frontend not built</h3><p>Run <code>npm install &amp;&amp; npm run build</code> in the "
+                            "<code>frontend</code> folder, then reload. (For development run <code>npm run dev</code> "
+                            "and open http://localhost:5173.)</p>", status_code=503, headers={"Cache-Control": "no-store"})
+    return HTMLResponse(index.read_text(encoding="utf-8"), headers={"Cache-Control": "no-store"})
+
+
+def _demo_cases() -> list[dict]:
+    out = []
+    for p in sorted(DEMO.glob("case_*")):
+        if (p / "meta.json").exists() and (p / "form.json").exists():
+            meta, form = json.loads((p / "meta.json").read_text(encoding="utf-8")), json.loads((p / "form.json").read_text(encoding="utf-8"))
+            out.append({"id": p.name, "title": meta.get("title", p.name), "entity_name": form["applicant"]["name"],
+                        "gstin": form["applicant"].get("gstin", "")})
+    return out
+
+
+@router.get("/api/v1/ui/config")
+def ui_config(c: Container = Depends(container)):
+    s = c.settings
+    pcfg = load_profile_config(s.config_dir)
+    sections = [{k: sec.get(k) for k in ("id", "title", "short", "subtitle", "agents")} |
+                {"items": [{k: it.get(k) for k in ("id", "label", "weight", "fields", "prefix", "kind", "check")} for it in sec["items"]]}
+                for sec in pcfg["sections"]]
+    return {"execution_mode": s.execution_mode.upper(), "missing_live_credentials": s.missing_live_credentials(),
+            "registry_configured": bool(s.probe42_api_key and s.probe42_base_url), "sections": sections,
+            "agents": [{"key": k, "label": AGENT_LABELS[k]} for k in AGENT_KEYS], "demo_cases": _demo_cases(),
+            "profile_version": pcfg["version"], "profile_status": pcfg["status"]}
+
+
+@router.post("/api/v1/ui/verifications", status_code=202)
+async def ui_start(body: UiStart, c: Container = Depends(container)):
+    if body.demo_case_id:
+        p = DEMO / body.demo_case_id
+        if not body.demo_case_id.startswith("case_") or not (p / "form.json").exists():
+            raise NotFound(f"Unknown demo case {body.demo_case_id}")
+        form = ApplicationForm(**json.loads((p / "form.json").read_text(encoding="utf-8")))
+        rec = c.apps.create(ApplicationCreate(form=form, demo_case_id=body.demo_case_id))
+        c.audit.log(rec.application_id, "demo.case.created", "ui", case_id=body.demo_case_id)
+    else:
+        name, ident = body.entity_name.strip(), body.gstin.strip().upper().replace(" ", "")
+        if len(name) < 2 or len(ident) < 5:
+            raise AppError("Enter the entity name and its CIN.", code="validation_error", status_code=422)
+        if len(ident) == 15:  # a GSTIN typed into the box is still accepted
+            from ..mcp_server.tools.registry_tools import check_gstin  # pure function
+            form = ApplicationForm(applicant={"role": "OEM", "name": name, "gstin": ident, "pan": check_gstin(ident)["pan"] or ""}, docs={"source": "", "consortium": "unknown"})
+        else:  # the box asks for the CIN: anything else is kept as the CIN so the format check reports it as invalid
+            form = ApplicationForm(applicant={"role": "OEM", "name": name, "cin": ident}, docs={"source": "", "consortium": "unknown"})  # unknown until a page shows it (T5)
+        rec = c.apps.create(ApplicationCreate(form=form))
+        c.audit.log(rec.application_id, "application.created", "ui", name=name)
+    status, _ = c.executor.start(rec.application_id)
+    return {"application_id": rec.application_id, "run_id": status.get("run_id"), "mode": status.get("mode"),
+            "entity_name": rec.form.applicant.name, "gstin": rec.form.applicant.cin or rec.form.applicant.gstin, "demo_case_id": rec.demo_case_id}
+
+
+@router.get("/api/v1/applications/{application_id}/profile", tags=["results"])
+def profile(application_id: str, revision: int | None = None, c: Container = Depends(container)):
+    rid = c.apps.get(application_id).latest_run_id
+    if not rid:
+        raise NotFound("No verification run for this application")
+    rec = c.results.load(application_id, rid, "recommendation", revision)
+    return {"verification_run_id": rid, "profile": c.results.load(application_id, rid, "profile", revision),
+            "recommendation": {k: rec.get(k) for k in ("recommendation", "final_decision_status", "explanation", "mode", "synthetic_notice", "reasons")}}
