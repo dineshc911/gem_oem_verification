@@ -36,7 +36,7 @@ log = get_logger("gem.registry")
 
 UA = "Mozilla/5.0 (compatible; gem-oem-verification/0.1)"
 MAX_BYTES = 2_500_000
-TIMEOUT = 20.0
+TIMEOUT = 12.0
 MIN_SITES = 2  # distinct sites that must agree before a verdict is MATCH or MISMATCH
 SOURCE_TYPE, RELIABILITY = "company_registry_aggregator", 0.6  # third-party copy of MCA data: secondary evidence
 NAME_ONLY_RELIABILITY = 0.5  # the page never printed the CIN, so identity rests on the name alone

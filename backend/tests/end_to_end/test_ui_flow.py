@@ -44,3 +44,21 @@ def test_ui_page_config_and_runs(tmp_path):
         assert gst["status"] == "verified" and prof["score"] < 20  # replay without fixtures: only offline checks are real
         tasks = c.get(f"/api/v1/applications/{r['application_id']}/manual-tasks?status=ALL").json()
         assert not any(t["field_name"].startswith(("website.", "social.", "marketplace.")) for t in (tasks.get("items") or tasks.get("tasks") or []))
+
+
+def test_live_start_streams_started_then_events_then_the_result(tmp_path, monkeypatch):
+    """What the screen uses on a serverless host (VERCEL set): one request that answers `started` at once, streams the progress events
+    and ends with the final result, so no second request has to find the run on another instance."""
+    import json
+    monkeypatch.setenv("VERCEL", "1")
+    with TestClient(create_app(Settings(_env_file=None, data_dir=tmp_path / "d", execution_mode="replay"))) as c:
+        assert c.get("/api/v1/ui/config").json()["stream_start"] is True
+        with c.stream("POST", "/api/v1/ui/verifications/live", json={"demo_case_id": "case_03_mismatch"}) as r:
+            assert r.status_code == 200 and r.headers["content-type"].startswith("text/event-stream")
+            text = "".join(r.iter_text())
+    blocks = [b for b in text.split("\n\n") if b.strip()]
+    types = [next(l[6:].strip() for l in b.split("\n") if l.startswith("event:")) for b in blocks]
+    assert types[0] == "started" and types[-1] == "result" and "verification.finished" in types
+    started = json.loads(blocks[0].split("data:", 1)[1])
+    result = json.loads(blocks[-1].split("data:", 1)[1])
+    assert started["application_id"] and result["profile"]["sections"] and "recommendation" in result["recommendation"]

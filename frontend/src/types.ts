@@ -24,6 +24,7 @@ export interface SectionCfg {
 export interface DemoCase { id: string; title: string; entity_name: string; gstin: string }
 
 export interface UiConfig {
+  stream_start?: boolean;  // true on a serverless host: the run is started and followed over one streaming request
   execution_mode: string;
   registry_configured: boolean;
   missing_live_credentials: string[];

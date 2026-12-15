@@ -10,7 +10,7 @@ import json
 import os
 
 from fastapi import APIRouter, Depends
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from ..agents.keys import AGENT_KEYS, AGENT_LABELS
@@ -61,11 +61,10 @@ def ui_config(c: Container = Depends(container)):
     return {"execution_mode": s.execution_mode.upper(), "missing_live_credentials": s.missing_live_credentials(),
             "registry_configured": bool(s.probe42_api_key and s.probe42_base_url), "sections": sections,
             "agents": [{"key": k, "label": AGENT_LABELS[k]} for k in AGENT_KEYS], "demo_cases": _demo_cases(),
-            "profile_version": pcfg["version"], "profile_status": pcfg["status"]}
+            "stream_start": bool(os.environ.get("VERCEL")), "profile_version": pcfg["version"], "profile_status": pcfg["status"]}
 
 
-@router.post("/api/v1/ui/verifications", status_code=202)
-async def ui_start(body: UiStart, c: Container = Depends(container)):
+def _create_run(body: UiStart, c: Container):
     if body.demo_case_id:
         p = DEMO / body.demo_case_id
         if not body.demo_case_id.startswith("case_") or not (p / "form.json").exists():
@@ -86,11 +85,46 @@ async def ui_start(body: UiStart, c: Container = Depends(container)):
         rec = c.apps.create(ApplicationCreate(form=form))
         c.audit.log(rec.application_id, "application.created", "ui", name=name)
     status, _ = c.executor.start(rec.application_id)
-    if os.environ.get("VERCEL"):  # serverless freezes background work once the response is sent: finish the run inside this request
-        await c.executor.wait(rec.application_id)
-        status = c.executor.status(rec.application_id)
+    return rec, status
+
+
+def _started(rec, status) -> dict:
     return {"application_id": rec.application_id, "run_id": status.get("run_id"), "mode": status.get("mode"),
             "entity_name": rec.form.applicant.name, "gstin": rec.form.applicant.cin or rec.form.applicant.gstin, "demo_case_id": rec.demo_case_id}
+
+
+@router.post("/api/v1/ui/verifications", status_code=202)
+async def ui_start(body: UiStart, c: Container = Depends(container)):
+    rec, status = _create_run(body, c)
+    if os.environ.get("VERCEL"):  # serverless freezes background work once the response is sent: finish the run inside this request
+        await c.executor.wait(rec.application_id)  # (the screen uses /verifications/live there, which streams the progress)
+        status = c.executor.status(rec.application_id)
+    return _started(rec, status)
+
+
+@router.post("/api/v1/ui/verifications/live")
+async def ui_start_live(body: UiStart, c: Container = Depends(container)):
+    """Start a run and stream it over this one request: first a `started` message (so the screen can move on at once), then every
+    progress event, then the final `result`. On a serverless host the function stays alive while this response is open, so the
+    run finishes, and the screen needs no second request that might land on another instance."""
+    rec, status = _create_run(body, c)
+    app_id, run_id = rec.application_id, status.get("run_id")
+
+    async def gen():
+        yield f"event: started\ndata: {json.dumps(_started(rec, status), default=str)}\n\n"
+        async for chunk in c.hub.stream(app_id, run_id, 0, heartbeat=5.0):
+            yield chunk
+        await c.executor.wait(app_id)
+        try:
+            rid = c.apps.get(app_id).latest_run_id
+            rec_json = c.results.load(app_id, rid, "recommendation", None)
+            result = {"verification_run_id": rid, "profile": c.results.load(app_id, rid, "profile", None),
+                      "recommendation": {k: rec_json.get(k) for k in ("recommendation", "final_decision_status", "explanation", "mode", "synthetic_notice", "reasons")}}
+            yield f"event: result\ndata: {json.dumps(result, default=str)}\n\n"
+        except Exception as exc:  # noqa: BLE001 - the screen then falls back to loading the result itself
+            yield f"event: result_error\ndata: {json.dumps({'message': str(exc)[:200]})}\n\n"
+
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 @router.get("/api/v1/applications/{application_id}/profile", tags=["results"])

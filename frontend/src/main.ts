@@ -10,6 +10,7 @@ import { $, esc, sleep } from './util';
 let cfg: UiConfig;
 let appId = '';
 let es: EventSource | null = null;
+let live: api.LiveRun | null = null, liveResult: ProfileResponse | null = null;
 let timer: number | undefined, watchdog: number | undefined, ticker: number | undefined;
 let t0 = 0, finished = false, busy = false;
 let itemIndex: Record<string, [string, string]> = {};   // field -> [sectionId, itemId]
@@ -228,7 +229,8 @@ async function finish(): Promise<void> {
   if (es) { es.close(); es = null; }
   clearInterval(watchdog); clearInterval(ticker);
   let data: ProfileResponse;
-  try { data = await api.getProfile(appId); }
+  for (let i = 0; live && !liveResult && i < 40; i++) await sleep(250);  // the streamed result follows the last event by a moment
+  try { data = liveResult ?? await api.getProfile(appId); }
   catch (e) { showError('Results could not be loaded: ' + (e as Error).message); return; }
   clearInterval(timer);
   applyFinal(data.profile, data.recommendation);
@@ -327,7 +329,11 @@ async function start(body: StartBody | null): Promise<void> {
   const btn = $<HTMLButtonElement>('#submitBtn'), label = btn.innerHTML;
   btn.disabled = true; btn.textContent = 'Starting verification… this can take a minute or two';  // the server may answer only when the run is over
   let res;
-  try { res = await api.startVerification(body); }
+  live = null; liveResult = null;
+  try {
+    if (cfg.stream_start) { live = await api.startLive(body); res = live.started; }  // serverless host: one streaming request
+    else res = await api.startVerification(body);
+  }
   catch (e) { $('#formErr').textContent = (e as Error).message; $('#formErr').classList.add('show'); busy = false; btn.disabled = false; btn.innerHTML = label; return; }
   btn.disabled = false; btn.innerHTML = label;
   appId = res.application_id; finished = false; prov = {}; agentTools = {}; target = 0; shown = 0;
@@ -365,13 +371,21 @@ async function start(body: StartBody | null): Promise<void> {
   t0 = performance.now(); clearInterval(timer);
   timer = window.setInterval(() => { $('#elapsed').textContent = ((performance.now() - t0) / 1000).toFixed(1) + ' s'; }, 100);
 
+  if (live) {
+    live.attach((t, d) => {
+      if (t === 'result') liveResult = d as ProfileResponse;
+      else if (t === 'closed') { if (!finished) void finish(); }
+      else if ((STREAM_EVENTS as readonly string[]).includes(t)) { try { onEvent(d as StreamEvent); } catch (e) { console.error(e); } }
+    });
+  } else {
   const source = new EventSource(api.streamUrl(appId)); es = source;
   STREAM_EVENTS.forEach(t => source.addEventListener(t, m => {
     try { onEvent(JSON.parse((m as MessageEvent<string>).data) as StreamEvent); } catch (e) { console.error(e); }
   }));
   source.onerror = () => { if (!finished && es && es.readyState === EventSource.CLOSED) void pollUntilDone(); };
+  }
   // Safety net: if the live stream stalls or a proxy buffers it, the run's own status still ends the scan.
-  watchdog = window.setInterval(async () => {
+  if (!live) watchdog = window.setInterval(async () => {
     if (finished) return;
     try {
       const st = await api.getStatus(appId);

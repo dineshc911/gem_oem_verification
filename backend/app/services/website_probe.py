@@ -21,7 +21,7 @@ import httpx
 from ..schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from ..utils.logger import get_logger
 from ..utils.url_safety import check_public_url
-from .registry_lookup import MAX_BYTES, TIMEOUT, UA, Registry, _text
+from .registry_lookup import MAX_BYTES, UA, Registry, _text
 
 log = get_logger("gem.website")
 
@@ -30,6 +30,8 @@ CONTACT_PATHS = ("/contact-us", "/contact", "/investor-relations", "/about-us")
 EMAIL = re.compile(r"\b[\w.+-]+@(?:[a-z0-9-]+\.)+[a-z]{2,}\b", re.I)
 PHONE = re.compile(r"(?:\+91[\s-]?|0)?(?:\(?\d{2,5}\)?[\s-]?)\d{3,5}[\s-]?\d{4,5}\b")
 SOURCE_TYPE = "company_website"
+REQUEST_TIMEOUT = 6.0  # one slow or blocking site must not hold up the run (a serverless function has a hard time limit)
+TOTAL_BUDGET = 25.0  # seconds for the whole probe; what was found by then is used, the agent searches for the rest
 
 
 def core_name(name: str) -> str:
@@ -109,13 +111,23 @@ def candidates(reg: Registry) -> list[str]:
 
 
 async def probe(reg: Registry, app_id: str, run_id: str) -> tuple[list[Evidence], dict]:
-    """Evidence for the website rows, and a summary dict (domain, found) for the agents' brief. Never raises."""
+    """Evidence for the website rows, and a summary dict (domain, found) for the agents' brief. Never raises, and never takes longer
+    than TOTAL_BUDGET seconds."""
+    try:
+        return await asyncio.wait_for(_probe(reg, app_id, run_id), TOTAL_BUDGET)
+    except asyncio.TimeoutError:
+        log.warning("website probe stopped at its time budget")
+        return [], {"domain": None}
+
+
+async def _probe(reg: Registry, app_id: str, run_id: str) -> tuple[list[Evidence], dict]:
     name = reg.registered_name or reg.entered_name
     out: list[Evidence] = []
     info: dict = {"domain": None}
-    async with httpx.AsyncClient(follow_redirects=True, timeout=TIMEOUT, headers={"User-Agent": UA}, max_redirects=4) as client:
+    async with httpx.AsyncClient(follow_redirects=True, timeout=REQUEST_TIMEOUT, headers={"User-Agent": UA}, max_redirects=4) as client:
         for dom in candidates(reg):
-            got = await _fetch(client, f"https://{dom}") or await _fetch(client, f"https://www.{dom}")
+            first = await asyncio.gather(_fetch(client, f"https://{dom}"), _fetch(client, f"https://www.{dom}"))  # both at once
+            got = first[0] or first[1]
             http_only = False
             if not got:
                 got = await _fetch(client, f"http://{dom}")
