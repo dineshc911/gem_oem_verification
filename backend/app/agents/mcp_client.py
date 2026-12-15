@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 
-from google.adk.dependencies import _httpx as httpx
+import httpx  # the real package: ADK's google.adk.dependencies._httpx shim has no ASGITransport
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 
 from ..config import Settings
