@@ -7,7 +7,7 @@ researchers actually referred to, each with the value that site gave) and curren
 For every row write ONE note of at most 35 words:
 - two to five citations that agree: say the data was validated from open-source data, name the sites (by their site name) and state the value;
 - citations that disagree: name the sites and their values and say an officer must check;
-- exactly one citation: say the data was fetched from that single site only and could not be cross-checked on a second site;
+- exactly one citation (single_site true): say the value was found on that single site only, state the value, and that it earns partial marks until a second site confirms it;
 - no citations and no value: write "Data not available in open source. Deeper analysis needed." (add what was tried only if detail says so);
 - land-border rows (ids T1 to T8): say what the rule found from the cited data; never claim a pass that status does not say.
 Rules: use only facts present in the row. Never invent a site, value, date or number. Never change or mention scores or points. Never say a

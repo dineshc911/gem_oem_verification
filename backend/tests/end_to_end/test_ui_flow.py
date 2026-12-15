@@ -24,7 +24,7 @@ def test_ui_page_config_and_runs(tmp_path):
         assert page.status_code == 200 and "OEM Verification" in page.text and "/ui/assets/" in page.text
         cfg = c.get("/api/v1/ui/config").json()
         assert cfg["execution_mode"] == "REPLAY" and [s["id"] for s in cfg["sections"]] == ["gov", "biz", "media", "dir"]
-        assert sum(i["weight"] for s in cfg["sections"] for i in s["items"]) == 100 and len(cfg["agents"]) == 5
+        assert sum(i["weight"] for s in cfg["sections"] for i in s["items"]) == 100 and len(cfg["agents"]) == 4
         assert c.post("/api/v1/ui/verifications", json={"entity_name": "A", "gstin": ""}).status_code == 422
 
         r = c.post("/api/v1/ui/verifications", json={"demo_case_id": "case_03_mismatch"}).json()

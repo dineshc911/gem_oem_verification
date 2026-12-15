@@ -68,7 +68,7 @@ def test_ai_notes_fill_rows_but_never_an_empty_row_or_a_score():
         {"id": "cin", "label": "CIN", "status": "verified", "earned": 3, "weight": 3, "value": "L1", "citations": [{"site": "a.com", "value": "L1"}, {"site": "b.com", "value": "L1"}]},
         {"id": "pan", "label": "PAN", "status": "not_verified", "earned": 0, "weight": 2, "citations": [], "notes": "Data not available in open source."}]}]}
     rows = profile_scorecard.notes_payload(profile)
-    assert [r["id"] for r in rows] == ["cin", "pan"] and rows[0]["citations"][1]["site"] == "b.com"
+    assert [r["id"] for r in rows] == ["cin"] and rows[0]["citations"][1]["site"] == "b.com"
     n = profile_scorecard.apply_ai_notes(profile, {"notes": {"cin": "Validated: a.com and b.com agree on L1.", "pan": "PAN verified from everywhere."}})
     items = profile["sections"][0]["items"]
     assert n == 1 and items[0]["notes_source"] == "ai" and items[0]["earned"] == 3
@@ -171,8 +171,8 @@ def test_t7_scores_only_with_a_cited_page_and_never_passes_a_border_joint_ventur
     st, row = _t7([])
     assert st == "UNRESOLVED" and row["earned"] == 0 and row["status"] == "not_verified"
     st, row = _t7([_news("Dixon wins PLI approval for display modules", "https://www.bsmedia.com/a")])
-    assert st == "NOT_APPLICABLE" and row["earned"] == 2 and row["citations"][0]["site"] == "bsmedia.com"
+    assert st == "NOT_APPLICABLE" and row["earned"] == 2 and row["status"] == "verified" and row["citations"][0]["site"] == "bsmedia.com"
     st, row = _t7([_news("Dixon forms joint venture with Longcheer", "https://www.bsmedia.com/a")])
-    assert st == "UNRESOLVED" and row["earned"] == 0
+    assert st == "UNRESOLVED" and row["status"] == "partial" and row["earned"] == 1  # JV reviewed, partner country unknown: half the conditions
     st, row = _t7([_news("Dixon in joint venture with Chinese firm HKC", "https://www.bsmedia.com/a")])
     assert st == "FAILED"

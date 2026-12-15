@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "backend/app/main.py": { "maxDuration": 300, "includeFiles": "{frontend/dist/**,backend/config/**,backend/demo_cases/**,backend/company_database/**}" }
+  }
+}

@@ -18,25 +18,26 @@ class Settings(BaseSettings):
     app_env: str = "development"
     backend_host: str = "127.0.0.1"
     backend_port: int = 8000
-    mcp_server_host: str = "127.0.0.1"
-    mcp_server_port: int = 8001
-    # EMBED_MCP=true mounts the research MCP server inside this backend at /mcp (single deployment).
-    # EMBED_MCP=false expects a separately deployed server at MCP_SERVER_URL (python -m backend.app.mcp_server.server).
-    embed_mcp: bool = True
-    mcp_server_url: str = ""
 
-    llm_provider: str = "gemini"  # gemini | anthropic | ollama | litellm
-    llm_model: str = ""
-    recommendation_model: str = ""
-    domo_instance: str = ""
-    domo_developer_token: str = ""
-    domo_model_id: str = ""
-    google_api_key: str = ""
+    # LLM + research now run on the Claude SDK (claude_research/): ANTHROPIC_API_KEY is the only LLM/search credential needed.
     anthropic_api_key: str = ""
-    tavily_api_key: str = ""
-    exa_api_key: str = ""
-    gleif_base_url: str = "https://api.gleif.org/api/v1"
-    # company registry slot (Probe42): see mcp_server/providers/company_registry_provider.py
+    claude_research_model: str = "claude-sonnet-5-5"  # agents with web search + web fetch (dynamic filtering needs Claude 4.6+)
+    claude_aux_model: str = "claude-haiku-5-5"  # text-only calls: table notes, explanation, Probe42 summary (cheapest tier)
+    claude_research_effort: str = "medium"  # low | medium | high | xhigh | max: the main output-token lever
+    claude_aux_effort: str = "low"
+    claude_max_searches_per_agent: int = 4  # web_search max_uses per agent run
+    claude_max_fetches_per_agent: int = 4  # web_fetch max_uses per agent run
+    claude_fetch_max_content_tokens: int = 6000  # cap on page tokens a single web_fetch can put in context
+    claude_max_tokens: int = 16000  # includes thinking + dynamic-filter code: 4000 truncated Haiku answers in the first live run
+    claude_aux_max_tokens: int = 8000
+    claude_max_continuations: int = 4  # pause_turn resumptions per agent run
+    registry_gate: bool = True  # verify CIN <-> name from public registry pages (no model) before any paid search
+    claude_local_cache: bool = True  # identical research request within search_cache_ttl_seconds -> no API call
+    claude_web_search_usd_per_1k: float = 10.0  # for the cost estimate only: confirm against current Anthropic pricing
+    token_log_enabled: bool = True
+    token_log_path: str = ""  # default: <data_dir>/logs/token_usage.xlsx
+
+    # Company registry (Probe42), level 3 only
     probe42_api_key: str = ""
     probe42_base_url: str = ""
     probe42_base_details_path: str = "/{entity}/{id}/base-details"
@@ -66,9 +67,6 @@ class Settings(BaseSettings):
     max_ownership_depth: int = 5
     max_ownership_entities: int = 50
     verification_cache_ttl_seconds: int = 86400
-    rdap_base_url: str = "https://rdap.org"
-    gdelt_base_url: str = "https://api.gdeltproject.org/api/v2"
-    ollama_base_url: str = "http://127.0.0.1:11434"
 
     data_dir: Path = Path("./data")
     config_dir: Path = Path("./config")
@@ -76,24 +74,13 @@ class Settings(BaseSettings):
 
     search_cache_enabled: bool = True
     search_cache_ttl_seconds: int = 86400
-    max_search_calls_per_application: int = 30
-    max_tool_calls_per_agent: int = 8
     check_citation_links: bool = True  # drop cited pages whose website does not exist (DNS failure) or that return 404/410
     citation_link_timeout_seconds: float = 6.0
     llm_judge: bool = True  # the notes call also scores how far the cited sites agree on rows worded differently (directors, GSTINs, address, dates)
     llm_notes: bool = True  # one model call after scoring that writes the table's Notes column from the cited sources (template notes if it fails)
     llm_explanation: bool = True  # false: skip the recommendation-agent call (one fewer model round trip); the template text is used
-    max_search_results: int = 5
-    max_provider_concurrency: int = 4
-    tavily_monthly_credit_budget: int = 1000
-    exa_monthly_budget: int | None = None
-    http_timeout_seconds: int = 30
-    agent_timeout_seconds: int = 120  # per agent (agents run independently)
-    agent_soft_deadline_ratio: float = 0.6  # share of the timeout after which an agent's tool calls are refused so it answers
+    agent_timeout_seconds: int = 180  # per agent (agents run independently)
     llm_request_timeout_seconds: int = 150  # one model call; retried once on timeout (long JSON answers take more than 45 s)
-    playbook_prefetch: bool = True  # tier-1 source-playbook page fetches (real website requests) inside the prefetch
-    research_prefetch: bool = True  # run the form-determined first searches of all agents in parallel before any model turn
-    prefetch_timeout_seconds: int = 40
     max_retries: int = 2
 
     enable_excel_export: bool = True
@@ -103,19 +90,10 @@ class Settings(BaseSettings):
     demo_officers: str = "officer1:demo-officer-token"
     log_level: str = "INFO"
 
-    @model_validator(mode="before")
-    @classmethod
-    def _blank_to_none(cls, values):
-        if isinstance(values, dict) and values.get("exa_monthly_budget") == "":
-            values["exa_monthly_budget"] = None
-        return values
-
     @model_validator(mode="after")
     def _resolve(self) -> "Settings":
         if self.execution_mode not in ("live", "replay"):
             raise ValueError("EXECUTION_MODE must be 'live' or 'replay'")
-        if not self.mcp_server_url:
-            self.mcp_server_url = (f"http://{self.backend_host}:{self.backend_port}/mcp" if self.embed_mcp else "http://127.0.0.1:8001/mcp")
         for name in ("data_dir", "config_dir", "company_db_dir"):
             p = getattr(self, name)
             if not p.is_absolute():
@@ -128,13 +106,7 @@ class Settings(BaseSettings):
         """Env vars required for LIVE mode that are unset (always empty in replay)."""
         if self.execution_mode != "live":
             return []
-        missing = []
-        key = {"gemini": "GOOGLE_API_KEY", "anthropic": "ANTHROPIC_API_KEY", "domo": "DOMO_DEVELOPER_TOKEN"}.get(self.llm_provider)
-        if key and not getattr(self, key.lower()):
-            missing.append(key)
-        if not self.tavily_api_key:
-            missing.append("TAVILY_API_KEY")
-        return missing
+        return [] if self.anthropic_api_key else ["ANTHROPIC_API_KEY"]
 
     @property
     def origins(self) -> list[str]:

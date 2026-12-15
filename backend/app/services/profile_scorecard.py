@@ -11,13 +11,40 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from ..schemas.evidence import Evidence, VerificationStatus
-from .entity_matcher import agreement
+from .entity_matcher import GSTIN_RE, agreement
 from .scoring_engine import norm
 
 USABLE = {"ACCESSIBLE", "SEARCH_SNIPPET_ONLY", "MANUAL_EVIDENCE"}
 STRICT = {"CONFLICTING": 5, "MISMATCHED": 4, "MATCHED": 3, "PARTIALLY_MATCHED": 2, "UNVERIFIED": 1, "NOT_APPLICABLE": 0}
 LENIENT = {"MATCHED": 5, "PARTIALLY_MATCHED": 4, "MISMATCHED": 3, "CONFLICTING": 2, "UNVERIFIED": 1, "NOT_APPLICABLE": 0}
 CREDIT = {"verified": 1.0, "partial": 0.5}
+# CIN state code -> GST state code (the first two characters of a GSTIN). A company has one GSTIN per state: only the one for the state it
+# is registered in (the state letters in the CIN) is scored; GSTINs of other states are shown but never scored.
+GST_STATE_CODE = {"AN": "35", "AP": "37", "AR": "12", "AS": "18", "BR": "10", "CH": "04", "CT": "22", "DL": "07", "DN": "26", "GA": "30",
+                  "GJ": "24", "HP": "02", "HR": "06", "JH": "20", "JK": "01", "KA": "29", "KL": "32", "LD": "31", "MH": "27", "ML": "17",
+                  "MN": "14", "MP": "23", "MZ": "15", "NL": "13", "OR": "21", "PB": "03", "PY": "34", "RJ": "08", "SK": "11", "TG": "36",
+                  "TN": "33", "TR": "16", "UP": "09", "UR": "05", "WB": "19"}
+
+
+def home_gst(form: dict) -> tuple[str, str] | None:
+    """(GST state code, state name) for the state in the CIN, e.g. L32101UP... -> ("09", "Uttar Pradesh"); None when there is no usable CIN."""
+    from ..utils.id_checks import check_cin
+    c = check_cin((form.get("applicant") or {}).get("cin") or "")
+    code = GST_STATE_CODE.get(c.get("state_code", ""))
+    return (code, c["state"]) if c.get("format_valid") and code and c.get("state") else None
+
+
+def _home_only(evs: list, code: str) -> list:
+    """Keep only the GSTIN statements for the home state, and rewrite each value to those statements."""
+    out = []
+    for e in evs:
+        if not _usable(e):
+            continue
+        parts = [p.strip() for p in re.split(r"[;\n]", str(e.observed_value)) if code and GSTIN_RE.search(p.upper()) and GSTIN_RE.search(p.upper()).group(0).startswith(code)]
+        if parts:
+            out.append(e.model_copy(update={"observed_value": "; ".join(parts)}))
+    return out
+SINGLE_SITE_CREDIT = 0.5  # a value found on only one website earns half the points
 
 
 def load_profile_config(cfg_dir: Path) -> dict:
@@ -157,15 +184,26 @@ def _cross_check(field_fallback: str, evs: list[Evidence]) -> tuple[float, int]:
     return agreement(es[0].field_name or field_fallback, [e.observed_value for e in es]), len(es)
 
 
-def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict]) -> dict:
+def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict], home: tuple[str, str] | None = None) -> dict:
     kind, w = item["kind"], float(item["weight"])
     fields = item.get("fields", [])
     prefixes = item.get("prefix", [])
     prefixes = [prefixes] if isinstance(prefixes, str) else prefixes
     evs = [e for e in evidence if e.field_name in fields or any(e.field_name.startswith(p) for p in prefixes)]
+    other_state = None
+    if item.get("home_state_gst") and home:
+        mine = _home_only(evs, home[0])
+        if not mine and any(_usable(e) for e in evs):  # GSTINs exist, but none for the CIN's state: shown, never scored
+            other_state = home[1]
+        else:
+            evs = mine
     credit, best, detail = 0.0, None, None
     cited = [e for e in evs if _usable(e) and e.source_url and not NEGATIVE.match(str(e.observed_value))]
-    if item.get("lenient") and cited:  # general presence (contact, social, news, marketplaces): a cited page is enough
+    if other_state:
+        status, credit, best = "not_verified", 0.0, next(e for e in evs if _usable(e))
+        detail = f"no GSTIN for {other_state} ({home[0]}) was found"
+        cited = []
+    elif item.get("lenient") and cited:  # general presence (contact, social, news, marketplaces): a cited page is enough
         status, credit = "verified", 1.0
         best = max(cited, key=lambda e: (e.source_reliability or 0, e.verification_status.value == "MATCHED"))
     elif item.get("lenient") and any(_usable(e) for e in evs):
@@ -237,6 +275,7 @@ def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict]) 
             status, credit = "verified", 1.0
         detail = ", ".join(f"{r.rule_id} {r.status.value}" for r in rules)
     elif kind == "rule":
+        conds: list = []
         r = next((x for x in rules if x.rule_id == item["rule_id"]), None)
         if r is None:
             status = "not_checked"
@@ -250,18 +289,41 @@ def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict]) 
             status = "not_verified"  # not enough open-source data: no points, never a pass
         else:
             status, credit = "verified", 1.0  # PASSED or NOT_APPLICABLE
+        if item.get("conditions") and r is not None and status != "mismatch":
+            met, miss, cond_evs = [], [], []
+            for c in item["conditions"]:
+                hit = [e for e in evidence if any(e.field_name.startswith(x) for x in c["prefix"]) and _usable(e) and e.source_url
+                       and e.source_type != "format_check" and not NEGATIVE.match(str(e.observed_value))]
+                if not hit and c.get("vacuous_when_clear") and not miss and met and r.status.value in ("PASSED", "NOT_APPLICABLE"):
+                    hit = [True]  # nothing to list: no partner exists, and the page that showed that is already cited above
+                (met if hit else miss).append(c["label"])
+                cond_evs += [h for h in hit if h is not True]
+            conds = [{"label": c["label"], "met": c["label"] in met} for c in item["conditions"]]
+            credit = len(met) / len(item["conditions"])
+            status = "verified" if not miss else ("partial" if met else "not_verified")
+            cond_detail = f"{len(met)} of {len(item['conditions'])} conditions verified" + (f"; not found: {', '.join(miss)}" if miss else "")
         if r is not None:
             ids = set(r.evidence_ids or [])
             evs = [e for e in evidence if e.evidence_id in ids]
             best = next((e for e in sorted(evs, key=lambda e: -(e.source_reliability or 0)) if _usable(e)), None)
             detail = f"{r.status.value}: {r.reason}"[:300]
+            if item.get("conditions") and status != "mismatch":
+                detail = cond_detail
+                evs = list({e.evidence_id: e for e in cond_evs}.values()) or evs
+                best = best or (evs[0] if evs else None)
     else:
         raise ValueError(f"unknown profile item kind {kind}")
     out = {"id": item["id"], "label": item["label"], "check": item.get("check", ""), "kind": kind, "weight": w, "status": status,
            "earned": round(w * credit, 2), "detail": detail, **_show(best), "evidence_count": len(evs)}
+    if kind == "rule" and item.get("conditions"):
+        out["conditions"] = conds
     out["citations"] = citations(cited if item.get("lenient") and cited else evs)  # a "nothing found" statement is not a citation for a presence row
     out["notes"] = notes_for(kind, status, evs, out["citations"], rule=next((x for x in rules if x.rule_id == item.get("rule_id")), None),
                              lenient=bool(item.get("lenient")), detail=detail)
+    if conds_on := (kind == "rule" and item.get("conditions") and status != "mismatch" and conds):
+        ok = [c["label"] for c in conds if c["met"]]
+        out["notes"] = (f"Checked {len(conds)} conditions on the open-source pages: " + (f"verified {', '.join(ok)}. " if ok else "Data not available in open source: none could be verified. ")
+                        + ("All conditions are verified." if len(ok) == len(conds) else "The rest were not found in open sources; deeper analysis needed."))
     if item.get("cite_from") and not any(c.get("url") for c in out["citations"]) and status in ("verified", "partial") and not (best is not None and best.source_type == "format_check"):
         # the check itself came from a lookup without a page (HTTPS, domain age): cite the official website page it was made on
         site = [e for e in evidence if e.field_name in item["cite_from"] and _usable(e) and e.source_url]
@@ -278,6 +340,18 @@ def _item(item: dict, evidence: list[Evidence], rules: list, flags: list[dict]) 
         if out["citations"]:
             names = ", ".join(c["site"] for c in out["citations"])
             out["notes"] = f"Format and checksum are valid (offline check); the same identifier is published on {names}."
+    # One site is not a cross-check: half the points, and the AI note says what that single site gave. Two agreeing sites earn full marks.
+    if other_state:
+        out["home_state_missing"] = other_state
+        out["notes"] = (f"GSTINs were found only for other states; none for {other_state} (GST code {home[0]}), the state in the CIN, "
+                        "so nothing is scored. Deeper analysis needed.")
+    elif item.get("home_state_gst") and home:
+        out["notes"] = f"Only the {home[1]} GSTIN (GST code {home[0]}, the state in the CIN) is scored. " + out["notes"]
+    one_site = len({c["site"] for c in out["citations"] if c.get("url")}) == 1
+    if (one_site and out["status"] == "verified" and not item.get("single_site_full") and kind not in ("rule", "land_border") and not item.get("cite_from")
+            and not (best is not None and best.source_type == "format_check")):
+        out["status"], out["earned"], out["single_site"] = "partial", round(w * SINGLE_SITE_CREDIT, 2), True
+        out["detail"] = out["detail"] or "found on one site only; a second agreeing site earns full marks"
     return out
 
 
@@ -334,10 +408,12 @@ def notes_payload(profile: dict) -> list[dict]:
     rows = []
     for sec in profile["sections"]:
         for it in sec["items"]:
+            if not it.get("citations"):  # a row with no citation keeps its deterministic note, so the model has nothing to add there
+                continue
             rows.append({"id": it["id"], "label": it["label"], "check": it.get("check", ""), "status": it["status"],
                          "value": str(it.get("value") or "")[:200], "detail": str(it.get("detail") or it.get("reason") or "")[:200],
                          "citations": [{"site": c.get("site"), "value": str(c.get("value") or "")[:300]} for c in it.get("citations", [])],
-                         "points": it.get("weight"), "judge": it["id"] in JUDGED and len(it.get("citations", [])) >= 2,
+                         "points": it.get("weight"), "earned": it.get("earned"), "single_site": bool(it.get("single_site")), "judge": it["id"] in JUDGED and len(it.get("citations", [])) >= 2,
                          "current_note": it.get("notes", "")})
     return rows
 
@@ -405,6 +481,60 @@ def _band(score: float, flags: list[dict]) -> str:
     return "Low evidence: officer review"
 
 
+def _g(x: float) -> str:
+    return f"{x:g}"
+
+
+def score_reason(it: dict) -> str:
+    """Why this row earned full, partial or no points, in plain words. Deterministic: it is built from the same status, points and
+    citations that produced the score, so it can never disagree with it (the AI note only describes what the sites said)."""
+    e, w, st = float(it.get("earned") or 0), float(it.get("weight") or 0), it.get("status")
+    pts = f"{_g(e)} / {_g(w)}"
+    sites = [c["site"] for c in it.get("citations", []) if c.get("url")]
+    n = len(sites)
+    detail = it.get("detail")
+    if st == "not_checked":
+        return f"No score ({pts}): not checked in this run, so there is nothing to score."
+    if it.get("home_state_missing"):
+        return (f"No score ({pts}): no GSTIN for {it['home_state_missing']}, the state in the CIN, was found. "
+                "GSTINs of other states are listed for reference but never scored.")
+    if st == "not_verified":
+        return f"No score ({pts}): no public page could be cited for this, and an unsupported value is never scored."
+    if st == "mismatch":
+        why = (f"the {n} cited sites contradict each other or the submitted value" if n >= 2 else
+               "the cited page contradicts the submitted value" if n == 1 else "the result is a failed check")
+        return f"No score ({pts}): {why}. An officer must review it." + (f" ({detail})" if detail else "")
+    if it.get("conditions") and st in ("verified", "partial"):
+        ok = sum(1 for c in it["conditions"] if c["met"]); tot = len(it["conditions"])
+        miss = [c["label"] for c in it["conditions"] if not c["met"]]
+        return (f"Full score ({pts}): all {tot} conditions are verified from cited pages." if not miss else
+                f"Partial score ({pts}): {ok} of {tot} conditions verified; not found: {', '.join(miss)}.")
+    if it.get("conditions") and st == "not_verified":
+        return f"No score ({pts}): none of the {len(it['conditions'])} conditions could be verified from a public page."
+    if n == 0 and st == "verified" and it.get("kind") in ("rule", "land_border"):
+        return (f"{'Full' if e >= w else 'Partial'} score ({pts}): no land-border link was found in the collected data, so the rule passes. "
+                "No page is cited because a page cannot show an absence.")
+    if n == 0 and st == "verified":
+        return f"Full score ({pts}): checked offline from the identifier's own format; no website is needed." if e >= w else f"Partial score ({pts})."
+    if it.get("score_source") == "ai":
+        return (f"{'Full' if e >= w else 'Partial'} score ({pts}): the AI compared what the {n} cited sites say and they agree on about "
+                f"{round((it.get('ai_agreement') or 0) * 100)}% of it.")
+    if e >= w and w:
+        if n >= 2:
+            return f"Full score ({pts}): {n} independent sites ({', '.join(sites[:5])}) give the same value."
+        return f"Full score ({pts}): confirmed on {sites[0] if n else 'a cited page'}. Only one site was found, so a second site would add confidence."
+    if it.get("single_site"):
+        return (f"Partial score ({pts}): found on {sites[0] if sites else 'one site'} only. A second site showing the same value "
+                f"would earn full marks.")
+    return f"Partial score ({pts}): " + (f"{detail}." if detail else "only part of this could be confirmed from the public pages.")
+
+
+def add_score_reasons(profile: dict) -> None:
+    for sec in profile["sections"]:
+        for it in sec["items"]:
+            it["score_reason"] = score_reason(it)
+
+
 def rescore(profile: dict) -> None:
     """Recompute the section scores, the total, the coverage and the band after a row's points changed."""
     total = mx = cov = 0.0
@@ -416,6 +546,7 @@ def rescore(profile: dict) -> None:
     profile["score"] = round(total / mx * 100, 1) if mx else 0.0
     profile["coverage_pct"] = round(cov / mx * 100, 1) if mx else 0.0
     profile["band"] = _band(profile["score"], profile["flags"])
+    add_score_reasons(profile)
 
 
 def _require_citations(items: list[dict]) -> None:
@@ -445,7 +576,7 @@ def _require_citations(items: list[dict]) -> None:
 def compute(cfg: dict, evidence: list[Evidence], rules: list, form: dict, ownership: dict, border: set[str]) -> dict:
     flags: list[dict] = []
     sections, total, covered, max_total = [], 0.0, 0.0, 0.0
-    built = [(sec, [_item(it, evidence, rules, flags) for it in sec["items"]]) for sec in cfg["sections"]]
+    built = [(sec, [_item(it, evidence, rules, flags, home_gst(form)) for it in sec["items"]]) for sec in cfg["sections"]]
     _require_citations([i for _s, its in built for i in its])
     for sec, items in built:
         mx = sum(i["weight"] for i in items)
@@ -470,14 +601,16 @@ def compute(cfg: dict, evidence: list[Evidence], rules: list, form: dict, owners
                                  "Check the DPIIT registration certificate (GFR Rule 144(xi))."})
     score = round(total / max_total * 100, 1) if max_total else 0.0
     band = _band(score, flags)
-    return {"version": cfg["version"], "status": cfg["status"], "score": score, "coverage_pct": round(covered / max_total * 100, 1) if max_total else 0.0,
+    out = {"version": cfg["version"], "status": cfg["status"], "score": score, "coverage_pct": round(covered / max_total * 100, 1) if max_total else 0.0,
             "band": band, "flags": flags, "sections": sections, "land_border": lb, "final_decision_status": "PENDING_HUMAN_REVIEW",
             "note": "Informational trust score from verified evidence. It is not an approval: the officer decides."}
+    add_score_reasons(out)
+    return out
 
 
 def format_check_evidence(form: dict, application_id: str, run_id: str) -> list[Evidence]:
     """Deterministic, offline identifier checks (no LLM, no network) run before the agents in every mode."""
-    from ..mcp_server.tools.registry_tools import check_cin, check_gstin, check_pan  # pure functions, no server state
+    from ..utils.id_checks import check_cin, check_gstin, check_pan
 
     a = form["applicant"]
     out: list[Evidence] = []

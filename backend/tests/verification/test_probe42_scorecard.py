@@ -61,7 +61,7 @@ async def test_wrong_name_is_not_resolved_and_ambiguous_is_skipped(tmp_path):
 
 
 def test_gstin_with_letter_in_position_14_is_valid():
-    from backend.app.mcp_server.tools.registry_tools import check_gstin
+    from backend.app.utils.id_checks import check_gstin
     g = check_gstin("37AAACR4849R1CV")
     assert g["format_valid"] and g["checksum_valid"]
     assert FIX  # fixture import used

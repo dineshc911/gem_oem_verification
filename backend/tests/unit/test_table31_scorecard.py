@@ -67,7 +67,9 @@ def test_land_border_rules_score_independently_and_unresolved_earns_nothing():
     rules[0].evidence_ids = [cin.evidence_id]  # a pass counts only with a page behind it
     form = {"applicant": {"name": "Acme", "country": "India", "directors": []}, "holders": [], "docs": {}}
     prof = ps.compute(cfg, [cin], rules, form, {"effective_ownership": []}, {"China"})
-    assert item(prof, "T1")["earned"] == 5 and item(prof, "T4")["earned"] == 0 and item(prof, "T4")["status"] == "not_verified"
+    t1 = item(prof, "T1")  # only 2 of the 5 conditions have a page behind them: partial marks in proportion
+    assert t1["status"] == "partial" and t1["earned"] == 2 and len(t1["conditions"]) == 5 and "2 of 5 conditions" in t1["score_reason"]
+    assert item(prof, "T4")["earned"] == 0 and item(prof, "T4")["status"] == "not_verified"
     assert item(prof, "T6")["status"] == "mismatch" and any(f["severity"] == "hard" for f in prof["flags"])
     assert "not available in open source" in item(prof, "T4")["notes"]
 
@@ -127,11 +129,12 @@ def test_cin_format_row_cites_the_pages_that_show_the_cin():
 def test_company_status_text_that_denies_strike_off_is_not_a_blocking_flag():
     prof = _compute([ev("mca.status", "Listed / active public company (no strike-off or liquidation noted)", "https://www.zaubacorp.com/x", 0.8)])
     row = item(prof, "company_status")
-    assert row["status"] == "verified" and row["earned"] == 5 and not [f for f in prof["flags"] if f["item"] == "company_status"]
+    assert row["status"] == "partial" and row["earned"] == 2.5 and not [f for f in prof["flags"] if f["item"] == "company_status"]
     for bad in ("Strike off", "Under liquidation", "Company is not active", "Inactive", "Struck off, no filings"):
         p2 = _compute([ev("mca.status", bad, "https://www.zaubacorp.com/x", 0.8)])
         assert item(p2, "company_status")["status"] == "mismatch", bad
-    assert item(_compute([ev("mca.status", "Active", "https://www.zaubacorp.com/x", 0.8)]), "company_status")["status"] == "verified"
+    both = item(_compute([ev("mca.status", "Active", "https://www.zaubacorp.com/x", 0.8), ev("mca.status", "Active", "https://www.tofler.in/x", 0.8)]), "company_status")
+    assert both["status"] == "verified" and both["earned"] == 5  # two agreeing sites: full marks
 
 
 def test_a_rule_pass_without_any_cited_page_earns_nothing_and_t8_cites_the_rows_it_rests_on():
@@ -139,6 +142,9 @@ def test_a_rule_pass_without_any_cited_page_earns_nothing_and_t8_cites_the_rows_
     cfg = ps.load_profile_config(CFG)
     mk = lambda rid, st, ids=(): RuleResult(rule_id=rid, name=rid, clause="", status=st, mandatory=True, failure_severity="HIGH", demo_only=False, reason="r", evidence_ids=list(ids))  # noqa: E731
     pages = [ev("applicant.cin", "L32101UP1993PLC066581", "https://www.zaubacorp.com/x")]
+    pages += [ev(f, "x", "https://www.zaubacorp.com/x") for f in (  # one cited page per condition of T1-T6, so each row is fully verified
+        "applicant.name", "company.registered_address", "holder.pct:A@Acme", "holder.regno:A", "holder.country:A", "director.din:Bob",
+        "person.nationality:Bob", "director.nationality:Bob", "goods_source", "product.manufacturer")]
     rules = [mk(t, RuleStatus.PASSED, [pages[0].evidence_id]) for t in ("T1", "T2", "T3", "T4", "T5", "T6")] + [mk("T7", RuleStatus.NOT_APPLICABLE), mk("T8", RuleStatus.PASSED)]
     prof = ps.compute(cfg, pages, rules, {"applicant": {"name": "Acme", "country": "India", "directors": []}, "holders": [], "docs": {}}, {"effective_ownership": []}, {"China"})
     assert item(prof, "T7")["earned"] == 0 and item(prof, "T7")["status"] == "not_verified"

@@ -1,8 +1,7 @@
 """Identifier checks, website parsing, presence name matching and the four-section profile score."""
 from pathlib import Path
 
-from backend.app.mcp_server.tools.presence_tools import parse_site
-from backend.app.mcp_server.tools.registry_tools import check_gstin, check_pan, gstin_check_char
+from backend.app.utils.id_checks import check_gstin, check_pan, gstin_check_char
 from backend.app.schemas.evidence import AccessStatus, Evidence
 from backend.app.services import entity_matcher as em
 from backend.app.services import evidence_aggregator as agg
@@ -16,20 +15,6 @@ def test_gstin_checksum_and_decode():
     assert g["format_valid"] and g["checksum_valid"] and g["pan_holder_type"] == "Firm / LLP"
     assert gstin_check_char("33AAACS1234F1Z") == "Z" and not check_gstin("33AAACS1234F1Z5")["checksum_valid"]
     assert not check_gstin("12345")["format_valid"] and check_pan("AAACS1234F")["holder_type"] == "Company"
-
-
-def test_parse_site_extracts_self_declared_facts():
-    html = """<html><head><title>SunTech | Sunrise Electronics</title><meta name="description" content="LED makers"></head><body>
-      <a href="/contact-us">Contact</a><a href="mailto:sales@suntech.example">Mail</a>
-      <a href="https://www.linkedin.com/company/sunrise-electronics">in</a><a href="https://www.youtube.com/@suntech">yt</a>
-      <a href="https://www.linkedin.com/">generic</a>
-      <p>Plot 14, SIDCO Industrial Estate, Guindy, Chennai 600032, India.</p><p>Call +91 98400 12345</p>
-      <footer>© 2026 Sunrise Electronics Private Limited. All rights reserved.</footer></body></html>"""
-    p = parse_site(html, "https://suntech.example/")
-    assert p["https"] and p["copyright_name"].startswith("Sunrise Electronics Private Limited")
-    assert p["emails"] == ["sales@suntech.example"] and p["phones"] and p["addresses"]
-    assert p["social_links"] == {"linkedin": "https://www.linkedin.com/company/sunrise-electronics", "youtube": "https://www.youtube.com/@suntech"}
-    assert p["contact_page"] == "https://suntech.example/contact-us"
 
 
 def test_presence_name_matching():
@@ -56,7 +41,7 @@ def test_profile_flags_and_scores():
                   ev("news.adverse", "No adverse findings", "Allegation - raid reported", st="news"),
                   ev("marketplace.amazon", "Acme Pvt Ltd", None, access="NOT_FOUND", st="marketplace")])
     items = {i["id"]: i for s in p["sections"] for i in s["items"]}
-    assert items["gst_status"]["status"] == "mismatch" and items["website"]["status"] == "verified"
+    assert items["gst_status"]["status"] == "mismatch" and items["website"]["status"] == "partial"  # one site: half marks
     assert items["adverse"]["status"] == "mismatch" and items["marketplaces"]["status"] == "not_verified"
     assert items["incorporation"]["status"] == "not_checked"
     sev = {f["item"]: f["severity"] for f in p["flags"]}

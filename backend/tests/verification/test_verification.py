@@ -192,7 +192,7 @@ def test_api_flow(tmp_path):
 
     from backend.app.main import create_app
     s = Settings(_env_file=None, data_dir=tmp_path / "data", config_dir=__import__("pathlib").Path(__file__).resolve().parents[2] / "config",
-                 execution_mode="replay", embed_mcp=False, probe42_api_key="test-key", probe42_base_url="https://probe.test",
+                 execution_mode="replay", probe42_api_key="test-key", probe42_base_url="https://probe.test",
                  probe42_api_key_header="x-api-key")
     with TestClient(create_app(s)) as c:
         c.app.state.verification_agent = VerificationAgent(s, Probe42Client(s, transport=httpx.MockTransport(_handler)), ClaudeClient(s))

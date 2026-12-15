@@ -1,6 +1,6 @@
 # GeM OEM Verification Backend (prototype)
 
-FastAPI + Google ADK backend that researches an OEM/reseller application, cross-checks evidence deterministically,
+FastAPI + Claude SDK backend that researches an OEM/reseller application, cross-checks evidence deterministically,
 applies the T1-T8 scorecard and produces an **explainable recommendation**. It never approves or rejects: every run ends in
 `PENDING_HUMAN_REVIEW` and an officer decides. The frontend in `../gem-oem-verification-frontend` is untouched.
 
@@ -8,29 +8,28 @@ applies the T1-T8 scorecard and produces an **explainable recommendation**. It n
 
 ```
 backend/
-  app/          api/ (routes) · agents/ (ADK research agents, orchestrator, Probe42 agent)
-                mcp_server/ (Tavily, Exa, GLEIF MCP; self-contained) · services/ (deterministic logic)
+  app/          api/ (routes) · agents/ (research runner on the Claude SDK, Probe42 agent) · claude_research/ (web search/fetch client, Excel token log)
+                services/ (deterministic logic)
                 clients/ · schemas/ · repositories/ · utils/ · policies/ · prompts/ · static/
   config/       tunable JSON (weights, rules, scorecard, source priority, agent settings)
   data/         runtime data (gitignored)      demo_cases/  sample inputs
   tests/  scripts/  .env  .env.example  Dockerfile  requirements.txt
 frontend/       React/Vite UI
-docs/  README.md  CLAUDE.md  pyproject.toml  docker-compose.yml  start_ui.bat  start_dev.bat
+README.md  CLAUDE.md  pyproject.toml  docker-compose.yml  start_ui.bat  start_backend.bat  start_frontend.bat
 ```
 
-## Architecture (see `docs/architecture.md` for 7 Mermaid diagrams)
-- 6 parallel ADK research agents (government/registry, ownership, digital presence, social media & news, public intelligence, product) + a tool-less recommendation agent (explanation only).
+## Architecture
+- 5 parallel Claude research agents (government/registry, ownership, digital presence, social media & news, public intelligence) using Anthropic's server-side `web_search` + `web_fetch` tools with dynamic filtering (`backend/app/claude_research/`), + a tool-less explanation call and a notes call (small model).
 - Offline GSTIN/PAN/CIN checks (format + checksum) run before the agents in every mode.
-- Speed: the form-determined first searches of every agent run in parallel up front (prefetch); each agent then runs in its own
-  ADK Runner with its own time limit (`AGENT_TIMEOUT_SECONDS`), a soft deadline that stops its tool use, and a Domo request
-  timeout with one retry, so a stuck agent or model call never holds up the others. The /ui page also polls the run status,
+- Speed: the free, deterministic first calls (identifier checks, playbook pages) run in parallel up front (prefetch); each agent then runs as
+  its own Claude request with its own time limit (`AGENT_TIMEOUT_SECONDS`) and a per-call timeout, so a stuck agent never holds up the others.
+- Cost: dynamic filtering, `max_uses` caps on search/fetch, a page-token cap, medium effort, prompt-cached system prompts, a local cache for repeated
+  requests, and Haiku for the text-only calls. Every API call is a row in `data/logs/token_usage.xlsx` (tokens, cache, searches, estimated USD). The /ui page also polls the run status,
   so it never stays on "scanning" if the live stream drops.
-- Research MCP server (`backend/app/mcp_server/`: Tavily, Exa, GLEIF, safe page fetch, government datasets, URL validation, identifier checks,
-  company-registry slot (Probe42), RDAP domain records, GDELT news, website profile, marketplace and social-profile search). **Embedded** in the backend at `/mcp` by default; deployable alone later.
 - Deterministic engines: field matching, NetworkX ownership, rule engine, T1-T8 scorecard, recommendation, and the four-section
   OEM profile trust score (`services/profile_scorecard.py`, weights in `config/profile_scorecard.json`).
 - JSON-file storage (`data/`), SSE progress, 10-sheet Excel export, audit log.
-- LLM: Domo (`DomoLlm` adapter, `domo.domo_ai.domogpt-large-v3:anthropic`), tool calls via a JSON text protocol.
+- LLM and web research: Claude SDK (`CLAUDE_RESEARCH_MODEL`, `CLAUDE_AUX_MODEL`); only `ANTHROPIC_API_KEY` is needed.
 
 ## Setup (Windows PowerShell)
 ```powershell
@@ -38,11 +37,11 @@ cd "C:\New folder\GEM\gem-oem-verification"
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -r backend\requirements.txt
 ```
-Edit `.env` (never committed): `DOMO_DEVELOPER_TOKEN`, `TAVILY_API_KEY`, optional `EXA_API_KEY`. GLEIF needs no key.
+Edit `.env` (never committed): `ANTHROPIC_API_KEY` is the only key research needs (Claude web search + web fetch). Token usage per API call is logged to `data/logs/token_usage.xlsx`. GLEIF needs no key.
 
 ## Run
 ```powershell
-.\.venv\Scripts\python -m backend.app        # API + embedded MCP on http://127.0.0.1:8000
+.\.venv\Scripts\python -m backend.app        # API + UI on http://127.0.0.1:8000
 ```
 Swagger: http://127.0.0.1:8000/docs. Health: `/api/v1/health`, `/api/v1/health/providers`.
 
@@ -51,7 +50,6 @@ The page follows the live SSE stream, fills the four sections (government record
 shareholding with the land-border map, social media & news) as each agent reports, then shows the deterministic profile score.
 It is served by the backend; the React frontend is unchanged.
 
-Standalone MCP (later): set `EMBED_MCP=false`, `MCP_SERVER_URL=http://host:8001/mcp`, run `python -m backend.app.mcp_server.server` (or `docker compose --profile standalone up`).
 
 ## Modes
 - `EXECUTION_MODE=replay` (default): uses synthetic fixtures in `demo_cases/`; no network/LLM. Demo cases always run in REPLAY and are labelled synthetic.
@@ -92,12 +90,10 @@ which extract fields as facts, so no vendor schema is hard-coded.
 - Demo officer auth (static tokens) is not production identity management.
 - Single-instance in-memory execution manager and JSON storage; not for multi-worker deployment.
 - MCA, GST, BIS, IP India, DPIIT are not integrated (CAPTCHA/login/unknown access): they produce manual tasks. The Probe42 slot is
-  ready but untested against a live account. See `docs/source_feasibility.md`.
+  ready but untested against a live account.
 - The three demo cases use made-up GSTINs whose check character is wrong, so the new offline GSTIN check marks them as mismatches
   (correct last characters: case 1 `Z`, case 2 `D`, case 3 `W`).
-- Domo native function calling is unverified; the JSON text protocol is used. Token/cost usage is reported as unavailable.
-- ADK `ParallelAgent` emits a deprecation warning (still functional).
+- The Claude web-search path is covered by mocked tests only; no live call has been made yet. Cost figures are list-price estimates.
+- `domain_lookup` (RDAP) is no longer reachable by the agents, so `website.domain_registered` is only reported when a fetched page states it.
 - Scoring weights/rules are proposals pending GeM approval.
 
-## Docs
-`docs/architecture.md`, `docs/low_level_design.md`, `docs/api_contract.md`, `docs/source_feasibility.md`.

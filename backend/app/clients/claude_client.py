@@ -1,9 +1,9 @@
-"""LLM client for summaries/explanations only, via the project's Domo AI Services (DOMO_* settings). Returns None when Domo is not
-configured: callers then use the deterministic template summary. The LLM never produces numbers, nationalities or legal conclusions."""
+"""LLM client for summaries/explanations only, on the Claude SDK (cheapest tier, CLAUDE_AUX_MODEL). Returns None when no Anthropic
+key is configured or the call fails: callers then use the deterministic template summary. The LLM never produces numbers,
+nationalities or legal conclusions. Token usage is written to the same Excel log as the research agents (purpose: verification_summary)."""
 from __future__ import annotations
 
-import httpx
-
+from ..claude_research import ClaudeResearch
 from ..config import Settings
 from ..utils.logger import get_logger
 
@@ -17,29 +17,20 @@ SYSTEM = ("You write concise verification summaries for a procurement officer. U
 class ClaudeClient:
     def __init__(self, settings: Settings):
         self.s = settings
-        self.tokens = {"input": 0, "output": 0}
+        self._r = ClaudeResearch(settings)
+
+    @property
+    def tokens(self) -> dict:
+        return self._r.tokens
 
     def configured(self) -> bool:
-        s = self.s
-        return bool(s.domo_instance and s.domo_developer_token and s.domo_model_id)
+        return self._r.configured()
 
     async def complete(self, user_prompt: str, max_tokens: int = 900) -> str | None:
-        s = self.s
+        if not self.configured():
+            return None
         try:
-            if s.domo_instance and s.domo_developer_token and s.domo_model_id:
-                url = s.domo_instance.rstrip("/") + "/ai/v1/text/generation"  # same endpoint the existing DomoLlm adapter uses
-                async with httpx.AsyncClient(timeout=s.llm_request_timeout_seconds) as c:
-                    r = await c.post(url, json={"input": f"SYSTEM:\n{SYSTEM}\n\nUSER:\n{user_prompt}", "model": s.domo_model_id},
-                                     headers={"X-DOMO-Developer-Token": s.domo_developer_token, "Content-Type": "application/json"})
-                if r.status_code >= 400:
-                    log.warning("domo llm http %s", r.status_code)
-                    return None
-                d = r.json()
-                u = d.get("usage") or {}
-                self.tokens["input"] += u.get("promptTokens") or u.get("prompt_tokens") or 0
-                self.tokens["output"] += u.get("completionTokens") or u.get("completion_tokens") or 0
-                ch = d.get("choices") or []
-                return (ch[0].get("output") if ch else None) or d.get("output")
+            return await self._r.complete(system=SYSTEM, user=user_prompt, purpose="verification_summary", max_tokens=max_tokens)
         except Exception as e:  # noqa: BLE001 - summary is optional; never fail the verification because of it
             log.warning("llm call failed: %s", type(e).__name__)
         return None

@@ -218,6 +218,9 @@ def agreement(field_name: str, observations: list[Any]) -> float:
                 if px and py:
                     scores.append(_overlap(px, py, lambda m, n: fuzz.token_set_ratio(m, n) >= 85))
                     continue
+            if leaf in ("name", "legalname", "legal_name", "company_name"):  # names: normalise, then fuzzy
+                scores.append(1.0 if compare_name(x, y)["status"] == "MATCHED" else 0.0)
+                continue
             if "date" in leaf and _to_date(x) and _to_date(y):
                 scores.append(1.0 if _to_date(x) == _to_date(y) else 0.0)
                 continue

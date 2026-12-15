@@ -29,8 +29,7 @@ def _run(tmp_path, monkeypatch, gaps, source="database"):
     monkeypatch.setattr(probe42_evidence, "collect", fake_collect)
     if gaps is not None:
         monkeypatch.setattr(em.ExecutionManager, "_level3_gaps", lambda self, *a: gaps)
-    s = Settings(_env_file=None, data_dir=tmp_path / "d", execution_mode="live", llm_provider="domo", domo_instance="https://x.domo.com/api",
-                 domo_model_id="m", domo_developer_token="tok", tavily_api_key="tvly", probe42_api_key="k", probe42_base_url="https://p.example", level3_source=source,
+    s = Settings(_env_file=None, data_dir=tmp_path / "d", execution_mode="live", anthropic_api_key="sk-test", probe42_api_key="k", probe42_base_url="https://p.example", level3_source=source,
                  llm_explanation=False)
     with TestClient(create_app(s)) as c:
         app_id = c.post("/api/v1/applications", json={"form": FORM}).json()["application_id"]

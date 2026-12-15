@@ -4,13 +4,10 @@ version = "0.1.0"
 description = "GeM AI-powered OEM verification backend (POC)"
 requires-python = ">=3.12,!=3.14.1"  # networkx 3.7 needs >=3.12 and skips 3.14.1
 dependencies = [
+    "anthropic==0.122.0",
     "fastapi==0.165.2",
-    "fastmcp==4.2.7",
     "filelock==4.3.3",
-    "google-adk==2.16.0",
     "httpx==0.29.0",
-    "litellm==1.112.2",
-    "mcp==2.3.0",
     "networkx==3.7",
     "openpyxl==3.1.5",
     "pydantic-settings==2.16.4",
@@ -19,8 +16,6 @@ dependencies = [
     "python-dotenv==1.2.4",
     "python-multipart==0.0.34",
     "RapidFuzz==3.14.7",
-    "sse-starlette==3.7.1",
-    "trafilatura==2.4.0",
     "uvicorn==0.55.0",
 ]
 

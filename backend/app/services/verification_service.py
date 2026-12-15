@@ -126,7 +126,7 @@ def _infer_country_and_source(f: dict, evidence: list[Evidence], border: set[str
     - a valid CIN is issued by the Indian MCA, so the company is registered in India (proof 'verified' only when a reliable page also shows that CIN);
     - where the goods come from: 'own' only when a reliable page says the company manufactures (product.manufacturer, goods_source or the registered
       business activity) and none says it only trades. Nothing is inferred when no page says so: T5 then stays unresolved."""
-    from ..mcp_server.tools.registry_tools import check_cin  # pure function
+    from ..utils.id_checks import check_cin
     notes: list[str] = []
     app, docs = f["applicant"], f.setdefault("docs", {})
     ok = [e for e in evidence if _usable(e) and (e.source_reliability or 0) >= 0.5]

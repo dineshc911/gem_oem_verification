@@ -29,7 +29,8 @@ def export(application_id: str, c: Container = Depends(container)):
     wb = report_service.build(rec.model_dump(), rid, rev, r.load(application_id, rid, "evidence", rev),
                               r.load(application_id, rid, "verification_results", rev), r.load(application_id, rid, "scorecard", rev), rd,
                               r.load(application_id, rid, "ownership", rev), c.storage.read_json(c.storage.app_dir(application_id) / "manual_tasks.json", []),
-                              c.storage.read_jsonl(c.storage.app_dir(application_id) / "decisions.jsonl"), c.audit.history(application_id), rd.get("mode", "REPLAY"))
+                              c.storage.read_jsonl(c.storage.app_dir(application_id) / "decisions.jsonl"), c.audit.history(application_id), rd.get("mode", "REPLAY"),
+                              profile=r.load(application_id, rid, "profile", rev))
     out = c.storage.app_dir(application_id, create=True) / "exports" / f"report_{rid[:8]}_rev{rev}_{datetime.now(timezone.utc):%Y%m%dT%H%M%S}.xlsx"
     wb.save(out)
     c.audit.log(application_id, "report.exported", "system", file=out.name)

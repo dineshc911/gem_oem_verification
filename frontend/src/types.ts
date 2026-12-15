@@ -61,6 +61,7 @@ export interface ProfileItem {
   id: string;
   check?: string;
   notes?: string;
+  score_reason?: string;
   notes_source?: string;
   score_source?: string;
   ai_agreement?: number;

@@ -1,4 +1,4 @@
-"""Run the backend (with the embedded MCP server): python -m backend.app"""
+"""Run the backend : python -m backend.app"""
 import uvicorn
 
 from .config import get_settings

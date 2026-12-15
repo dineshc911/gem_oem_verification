@@ -306,3 +306,6 @@
   .sections{grid-template-columns:1fr}
   @media (max-width:1250px){.vt-wrap{overflow-x:auto}.vtable thead th,.vtable tr.grp td{position:static}}
   .badge.nl{background:#f1f3f7;color:#5d6b82}
+
+  .score-why{margin-top:6px;font-size:12px;font-weight:600}
+  .score-why.full{color:#1a7f4b}.score-why.part{color:#a15c00}.score-why.zero{color:#b42318}

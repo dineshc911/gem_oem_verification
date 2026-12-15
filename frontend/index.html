@@ -14,7 +14,6 @@
   </div>
   <div class="divider"></div>
   <div class="page-title">OEM Verification</div>
-  <div class="proto-tag" id="modeTag">Connecting…</div>
 </header>
 
 <div class="summary" id="summary">
@@ -37,8 +36,8 @@
     <div class="field" id="fGst">
       <label for="gstin">CIN</label>
       <input id="gstin" class="mono" maxlength="21" placeholder="Corporate Identification Number" autocomplete="off">
-      <div class="hint" id="gstHint">The format and check character are verified instantly, offline.</div>
-      <div class="err">Please enter the CIN.</div>
+      <div class="hint" id="gstHint">The CIN must be exactly 21 characters. The company name is then checked against it in public records.</div>
+      <div class="err" id="cinErr">The CIN must be exactly 21 characters.</div>
     </div>
     <button class="btn-primary" type="button" id="submitBtn">
       Submit &amp; start verification

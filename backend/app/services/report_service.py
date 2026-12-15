@@ -35,11 +35,84 @@ def _table(ws, headers: list[str], rows: list[list[Any]]) -> None:
             c.alignment = Alignment(wrap_text=True, vertical="top")
 
 
+MAX_SOURCES = 5  # the profile table cites up to five distinct websites per row
+LINK = Font(color="0563C1", underline="single")
+STATUS_FILL = {"verified": "E2F4E8", "partial": "FFF2CC", "mismatch": "F8D7DA"}  # anything else: grey
+SECTION_FILL = PatternFill("solid", fgColor="EEF2F7")
+NAVY = PatternFill("solid", fgColor="0B2447")
+VERIFY_HEADS = ["#", "FIELD / TEST", "WHAT IS CHECKED", "CITATIONS", "VERIFIED OR NOT", "NOTES", "SCORE"]
+
+
+def _verdict(it: dict) -> str:
+    n = len(it.get("citations") or [])
+    sites = f"{n} site{'s' if n != 1 else ''}"
+    return {"verified": f"Verified \u00b7 {sites}", "partial": f"Partial \u00b7 {sites}", "mismatch": f"Mismatch \u00b7 {sites}"}.get(
+        str(it.get("status")), "Not verified") if n else {"verified": "Verified \u00b7 offline check", "mismatch": "Mismatch"}.get(str(it.get("status")), "Not verified")
+
+
+def _citation_text(it: dict) -> str:
+    """Same cell as the page: the value found, then each cited website with its page link and the value that page shows."""
+    lines = [str(it.get("value") or it.get("detail") or "").strip()]
+    for i, c in enumerate((it.get("citations") or [])[:MAX_SOURCES], 1):
+        lines.append(f"{i}. {c.get('site')}" + (f"  \u2014  {c['url']}" if c.get("url") else ""))
+        if c.get("value"):
+            lines.append(f"     {c['value']}")
+    return "\n".join(x for x in lines if x is not None)
+
+
+def fill_profile_table(wb, profile: dict) -> None:
+    """The table the verification page shows (Government records, ... sections), as an Excel sheet with the same seven columns, plus a
+    'Citations' sheet that lists every cited website with a clickable link. Citations are the ones the scorer used: distinct websites,
+    real page URLs, at most five per row."""
+    ws = wb["Profile Table"]
+    ws.append(VERIFY_HEADS)
+    for c in ws[1]:
+        c.font, c.fill, c.alignment = Font(bold=True, color="FFFFFF"), NAVY, Alignment(horizontal="left", vertical="center")
+    cs = wb.create_sheet("Citations", wb.sheetnames.index("Profile Table") + 1)  # right after the table it backs
+    cs.append(["Section", "Field / test", "#", "Website", "Page link", "Value shown on that page", "Access"])
+    for c in cs[1]:
+        c.font, c.fill = Font(bold=True, color="FFFFFF"), NAVY
+    for sec in profile["sections"]:
+        items = sec["items"]
+        counts = {}
+        for it in items:
+            counts[it.get("status")] = counts.get(it.get("status"), 0) + 1
+        tally = " \u00b7 ".join(f"{n} {str(k).replace('_', ' ')}" for k, n in counts.items() if n)
+        ws.append([None, f"{sec['title']}  {sec.get('max', '')} pts", sec.get("subtitle"), None, tally, None, f"{sec['score']} / {sec['max']}"])
+        for c in ws[ws.max_row]:
+            c.font, c.fill = Font(bold=True), SECTION_FILL
+        for n, it in enumerate(items, 1):
+            ws.append([n, it.get("label"), it.get("check"), safe(_citation_text(it)), _verdict(it), safe("\n".join(x for x in (it.get("notes"), it.get("score_reason")) if x)), f"{it.get('earned')} / {it.get('weight')}"])
+            ws.cell(ws.max_row, 5).fill = PatternFill("solid", fgColor=STATUS_FILL.get(str(it.get("status")), "ECEFF1"))
+            ws.cell(ws.max_row, 2).font = Font(bold=True)
+            for j, c in enumerate((it.get("citations") or [])[:MAX_SOURCES], 1):
+                cs.append([sec["title"], it.get("label"), j, c.get("site"), c.get("url"), safe(c.get("value")), c.get("access")])
+                if c.get("url"):
+                    cs.cell(cs.max_row, 5).hyperlink, cs.cell(cs.max_row, 5).font = c["url"], LINK
+    ws.append([])
+    ws.append([None, "PROFILE TRUST SCORE", None, None, str(profile.get("band") or "").upper(), None, f"{profile.get('score')} / {sum(sx.get('max') or 0 for sx in profile['sections'])}"])
+    for c in ws[ws.max_row]:
+        c.font = Font(bold=True)
+    for i, w in enumerate([5, 28, 36, 70, 18, 60, 11], 1):
+        ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+    for i, w in enumerate([24, 28, 5, 26, 70, 60, 18], 1):
+        cs.column_dimensions[cs.cell(1, i).column_letter].width = w
+    for sheet in (ws, cs):
+        sheet.freeze_panes = "A2"
+        for row in sheet.iter_rows(min_row=2):
+            for c in row:
+                c.alignment = Alignment(wrap_text=True, vertical="top")
+
+
 def build(app: dict, run_id: str, rev: int, evidence: list[dict], results: dict, scorecard: dict, rec: dict, ownership: dict,
-          tasks: list[dict], decisions: list[dict], audit: list[dict], mode: str) -> Workbook:
+          tasks: list[dict], decisions: list[dict], audit: list[dict], mode: str, profile: dict | None = None) -> Workbook:
     wb = Workbook()
     wb.remove(wb.active)
+    if profile:
+        wb.create_sheet("Profile Table")
     ws = {n: wb.create_sheet(n) for n in SHEETS}
+    if profile:
+        fill_profile_table(wb, profile)
     form = app["form"]
     a = form["applicant"]
     synthetic = any(e.get("is_synthetic") for e in evidence)

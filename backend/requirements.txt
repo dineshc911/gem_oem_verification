@@ -1,10 +1,7 @@
 fastapi==0.165.2
-fastmcp==4.2.7
+anthropic==0.122.0
 filelock==4.3.3
-google-adk==2.16.0
 httpx==0.29.0
-litellm==1.112.2
-mcp==2.3.0
 networkx==3.7
 openpyxl==3.1.5
 pydantic-settings==2.16.4
@@ -16,6 +13,4 @@ python-dotenv==1.2.4
 python-multipart==0.0.34
 RapidFuzz==3.14.7
 ruff==0.17.6
-sse-starlette==3.7.1
-trafilatura==2.4.0
 uvicorn==0.55.0

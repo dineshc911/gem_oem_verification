@@ -41,8 +41,7 @@ let shown = 0, target = 0;
 /* ---------- config ---------- */
 async function loadConfig(): Promise<void> {
   try { cfg = await api.getConfig(); }
-  catch { $('#modeTag').textContent = 'Backend not reachable'; return; }
-  $('#modeTag').textContent = `${cfg.execution_mode} mode · ${cfg.registry_configured ? 'registry connected' : 'registry not connected'}`;
+  catch { return; }
   itemIndex = {}; prefixIndex = [];
   cfg.sections.forEach(s => s.items.forEach(it => {
     (it.fields || []).forEach(f => { itemIndex[f] = [s.id, it.id]; });
@@ -71,7 +70,7 @@ function render(): void {
       <div class="agent" id="ag-${a.key}">
         <div class="agent-ic" style="color:${COLORS[AGENT_ICON[a.key]]}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[AGENT_ICON[a.key]]}</svg></div>
         <div><div class="agent-name">${esc(a.label)}</div><div class="agent-state">Waiting to start…</div><div class="agent-bar"><b></b></div></div>
-        <div class="agent-count">0</div>
+        <div class="agent-count" title="Web searches + pages read by this agent">0</div>
       </div>`).join('');
   $('#agentsMeta').textContent = `${cfg.agents.length} running in parallel`;
   let n = 0;
@@ -135,6 +134,8 @@ function citesCell(it: ProfileItem): string {
   return val + `<ol class="cl">${web.map(c => `<li><a href="${esc(c.url!)}" target="_blank" rel="noopener" title="${esc(c.url!)}">${esc(c.site)}</a>${c.value ? `<span>${esc(String(c.value).slice(0, 70))}</span>` : ''}</li>`).join('')}</ol>`;
 }
 
+const e0 = (it: { earned?: number; weight?: number }): string => ((it.earned ?? 0) >= (it.weight ?? 0) && it.weight ? 'full' : (it.earned ?? 0) > 0 ? 'part' : 'zero');
+
 function verdict(it: ProfileItem): [string, string] {
   const n = (it.citations || []).filter(c => c.url).length;
   switch (it.status) {
@@ -189,7 +190,8 @@ function onEvent(ev: StreamEvent): void {
       agentTools[a] = agentTools[a] || 0;
       break;
     case 'tool.completed': {
-      agentTools[a] = (agentTools[a] || 0) + 1;
+      const md = (ev.metadata || {}) as Record<string, unknown>;  // real work done: web searches + page fetches (registry pages: one per site read)
+      agentTools[a] = (agentTools[a] || 0) + (Number(md.web_searches || 0) + Number(md.web_fetches || 0) || (Array.isArray(md.sites) ? md.sites.length : 1));
       const ag = document.querySelector<HTMLElement>('#ag-' + a);
       if (ag) {
         ag.querySelector('.agent-count')!.textContent = String(agentTools[a]);
@@ -267,6 +269,7 @@ function applyFinal(p: Profile, rec: Recommendation): void {
       row.querySelector<HTMLElement>('.row-val')!.innerHTML = citesCell(it);
       const note = row.querySelector<HTMLElement>('.c-note')!;
       note.innerHTML = it.notes ? `${esc(it.notes)}${it.notes_source === 'ai' ? '<span class="ai-tag">AI</span>' : ''}` : '';
+      if (it.score_reason) note.innerHTML += `<div class="score-why ${e0(it)}">${esc(it.score_reason)}</div>`;
       const sc = row.querySelector<HTMLElement>('.c-score')!, e = it.earned ?? 0, w = it.weight ?? 0;
       sc.className = 'c-score ' + (e >= w && w ? 'full' : e > 0 ? 'part' : 'zero');
       sc.innerHTML = `<b>${Number.isInteger(e) ? e : e.toFixed(1)}</b><small>/ ${w}</small>${it.score_source === 'ai' ? `<span class="ai-tag" title="Scored by the AI from how far the cited sites agree (${Math.round((it.ai_agreement ?? 0) * 100)}%)">AI</span>` : ''}`;
@@ -298,10 +301,19 @@ function applyFinal(p: Profile, rec: Recommendation): void {
 /* ---------- form ---------- */
 const entityEl = $<HTMLInputElement>('#entity'), gstinEl = $<HTMLInputElement>('#gstin');
 
+const CIN_RE = /^[LU]\d{5}[A-Z]{2}\d{4}[A-Z]{3}\d{6}$/;  // 21 characters, e.g. L32101UP1993PLC066581
+
+/** The CIN box needs exactly 21 characters in the CIN pattern; says what is wrong, or returns '' when fine. */
+function cinProblem(g: string): string {
+  if (g.length !== 21) return `The CIN must be exactly 21 characters (you entered ${g.length}).`;
+  return CIN_RE.test(g) ? '' : 'This is not a valid CIN. It looks like L32101UP1993PLC066581.';
+}
+
 function validate(): StartBody | null {
-  const n = entityEl.value.trim(), g = gstinEl.value.trim().toUpperCase();
-  $('#fName').classList.toggle('invalid', n.length < 2); $('#fGst').classList.toggle('invalid', g.length < 5);
-  return n.length >= 2 && g.length >= 5 ? { entity_name: n, gstin: g } : null;
+  const n = entityEl.value.trim(), g = gstinEl.value.trim().toUpperCase(), bad = cinProblem(g);
+  $('#fName').classList.toggle('invalid', n.length < 2); $('#fGst').classList.toggle('invalid', !!bad);
+  if (bad) { $('#cinErr').textContent = bad; gstinEl.focus(); }
+  return n.length >= 2 && !bad ? { entity_name: n, gstin: g } : null;
 }
 gstinEl.addEventListener('input', () => { gstinEl.value = gstinEl.value.toUpperCase().replace(/[^0-9A-Z]/g, ''); $('#fGst').classList.remove('invalid'); });
 entityEl.addEventListener('input', () => $('#fName').classList.remove('invalid'));

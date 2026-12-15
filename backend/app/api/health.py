@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import httpx
 from fastapi import APIRouter, Depends
 
 from ..dependencies import Container, container
@@ -17,18 +16,9 @@ def health(c: Container = Depends(container)):
 
 @router.get("/providers")
 async def providers(c: Container = Depends(container)):
-    """MCP reachability (HTTP probe) and which provider credentials are configured. No provider credits are spent."""
+    """Which credentials are configured. No credits are spent."""
     s = c.settings
-    mcp = {"url": s.mcp_server_url, "embedded": s.embed_mcp, "reachable": s.embed_mcp}  # embedded: same process as the API
-    if not s.embed_mcp:
-        try:
-            async with httpx.AsyncClient(timeout=3) as cl:
-                r = await cl.get(s.mcp_server_url.rsplit("/mcp", 1)[0] + "/")
-                mcp["reachable"], mcp["http_status"] = True, r.status_code  # any HTTP answer means the process is up
-        except httpx.HTTPError as exc:
-            mcp["error"] = type(exc).__name__
-    return {"mcp": mcp, "providers": {"tavily": {"configured": bool(s.tavily_api_key)}, "exa": {"configured": bool(s.exa_api_key)},
-                                      "gleif": {"configured": True, "note": "public API, no key"},
-                                      "llm": {"provider": s.llm_provider, "model": s.llm_model or None,
-                                              "configured": bool(s.google_api_key or s.anthropic_api_key or s.domo_developer_token or s.llm_provider == "ollama")}},
+    return {"providers": {"claude": {"configured": bool(s.anthropic_api_key), "research_model": s.claude_research_model, "aux_model": s.claude_aux_model,
+                                      "tools": "web_search_20260318 + web_fetch_20260318 (dynamic filtering)", "token_log": s.token_log_path or "data/logs/token_usage.xlsx"},
+                          "probe42": {"configured": bool(s.probe42_api_key), "level3_source": s.level3_source}},
             "execution_mode": s.execution_mode}

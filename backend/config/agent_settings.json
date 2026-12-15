@@ -1,1 +1,0 @@
-{"routing":{"general":["tavily","exa"],"legal_entity":["gleif","dataset","tavily","exa"],"product":["tavily","exa"]},"agents":{"government":{"max_tool_calls":8},"ownership":{"max_tool_calls":8},"digital_presence":{"max_tool_calls":8},"media":{"max_tool_calls":8},"public_intelligence":{"max_tool_calls":8}}}

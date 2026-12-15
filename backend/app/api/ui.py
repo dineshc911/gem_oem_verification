@@ -7,6 +7,7 @@ profile score. The old static/ui.html is no longer served.
 from __future__ import annotations
 
 import json
+import os
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import HTMLResponse
@@ -74,16 +75,20 @@ async def ui_start(body: UiStart, c: Container = Depends(container)):
         c.audit.log(rec.application_id, "demo.case.created", "ui", case_id=body.demo_case_id)
     else:
         name, ident = body.entity_name.strip(), body.gstin.strip().upper().replace(" ", "")
-        if len(name) < 2 or len(ident) < 5:
-            raise AppError("Enter the entity name and its CIN.", code="validation_error", status_code=422)
-        if len(ident) == 15:  # a GSTIN typed into the box is still accepted
-            from ..mcp_server.tools.registry_tools import check_gstin  # pure function
-            form = ApplicationForm(applicant={"role": "OEM", "name": name, "gstin": ident, "pan": check_gstin(ident)["pan"] or ""}, docs={"source": "", "consortium": "unknown"})
-        else:  # the box asks for the CIN: anything else is kept as the CIN so the format check reports it as invalid
-            form = ApplicationForm(applicant={"role": "OEM", "name": name, "cin": ident}, docs={"source": "", "consortium": "unknown"})  # unknown until a page shows it (T5)
+        if len(name) < 2:
+            raise AppError("Enter the registered entity name.", code="validation_error", status_code=422)
+        if len(ident) != 21:
+            raise AppError(f"The CIN must be exactly 21 characters; you entered {len(ident)}.", code="validation_error", status_code=422)
+        from ..utils.id_checks import check_cin
+        if not check_cin(ident)["format_valid"]:
+            raise AppError("This is not a valid CIN: it must look like L32101UP1993PLC066581.", code="validation_error", status_code=422)
+        form = ApplicationForm(applicant={"role": "OEM", "name": name, "cin": ident}, docs={"source": "", "consortium": "unknown"})  # consortium unknown until a page shows it (T5)
         rec = c.apps.create(ApplicationCreate(form=form))
         c.audit.log(rec.application_id, "application.created", "ui", name=name)
     status, _ = c.executor.start(rec.application_id)
+    if os.environ.get("VERCEL"):  # serverless freezes background work once the response is sent: finish the run inside this request
+        await c.executor.wait(rec.application_id)
+        status = c.executor.status(rec.application_id)
     return {"application_id": rec.application_id, "run_id": status.get("run_id"), "mode": status.get("mode"),
             "entity_name": rec.form.applicant.name, "gstin": rec.form.applicant.cin or rec.form.applicant.gstin, "demo_case_id": rec.demo_case_id}
 

@@ -1,9 +1,7 @@
 import pytest
 
 from backend.app.config import Settings
-from backend.app.mcp_server.services.cache_manager import CacheManager
-from backend.app.mcp_server.services.citation_validator import check_public_url
-from backend.app.mcp_server.services.usage_tracker import BudgetExceeded, UsageTracker
+from backend.app.utils.url_safety import check_public_url
 from backend.app.schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from backend.app.services import citation_validator as cv
 from backend.app.services import evidence_aggregator as agg
@@ -70,29 +68,6 @@ def test_conflicting_reliable_sources():
     assert all(e.verification_status == VerificationStatus.CONFLICTING for e in out)
 
 
-def test_cache_ttl_and_keys(tmp_path):
-    c = CacheManager(tmp_path, ttl_seconds=60)
-    k = c.key("Tavily", "search", {"query": " Foo ", "application_id": "x"})
-    assert k == c.key("tavily", "search", {"query": "foo", "application_id": "y"})  # normalised; app id not part of key
-    assert c.get(k) is None
-    c.set(k, {"a": 1})
-    assert c.get(k) == {"a": 1} and c.hits == 1
-    expired = CacheManager(tmp_path, ttl_seconds=-1)
-    assert expired.get(k) is None
-
-
-def test_usage_budgets(tmp_path):
-    u = UsageTracker(tmp_path / "u.json", {"tavily": 2}, per_app_limit=2)
-    u.reserve("tavily", 1, "app")
-    u.reserve("tavily", 1, "app")
-    with pytest.raises(BudgetExceeded):
-        u.reserve("tavily", 1, "other")  # monthly budget
-    u2 = UsageTracker(tmp_path / "u2.json", {}, per_app_limit=1)
-    u2.reserve("exa", 1, "a")
-    with pytest.raises(BudgetExceeded):
-        u2.reserve("exa", 1, "a")  # per-application budget
-
-
 def test_ssrf_blocking():
     for bad in ("http://127.0.0.1/", "http://169.254.169.254/latest/meta-data", "http://localhost:8000", "http://10.0.0.5/x",
                 "file:///etc/passwd", "ftp://example.com", "http://metadata.google.internal/", "http://[::1]/"):
@@ -100,7 +75,7 @@ def test_ssrf_blocking():
 
 
 def test_nat64_addresses_judged_by_embedded_ipv4():
-    from backend.app.mcp_server.services.citation_validator import _blocked_ip
+    from backend.app.utils.url_safety import _blocked_ip
     assert not _blocked_ip("64:ff9b::a2f1:5591")  # 162.241.85.145: a public site reached through DNS64
     assert _blocked_ip("64:ff9b::7f00:1")  # 127.0.0.1 behind the translation prefix is still blocked
     assert _blocked_ip("64:ff9b::a9fe:a9fe")  # 169.254.169.254
@@ -114,14 +89,15 @@ def test_excel_formula_injection():
 
 def test_settings_replay_needs_no_keys_live_does():
     assert Settings(_env_file=None, execution_mode="replay").missing_live_credentials() == []
-    live = Settings(_env_file=None, execution_mode="live", llm_provider="gemini")
-    assert "TAVILY_API_KEY" in live.missing_live_credentials() and "GOOGLE_API_KEY" in live.missing_live_credentials()
+    live = Settings(_env_file=None, execution_mode="live")
+    assert live.missing_live_credentials() == ["ANTHROPIC_API_KEY"]
+    assert Settings(_env_file=None, execution_mode="live", anthropic_api_key="sk-test").missing_live_credentials() == []
     with pytest.raises(ValueError):
         Settings(_env_file=None, execution_mode="bogus")
 
 
 def test_bare_addresses_get_https_but_unsafe_ones_stay_blocked():
-    from backend.app.mcp_server.services.citation_validator import normalize_url
+    from backend.app.utils.url_safety import normalize_url
     assert normalize_url("goldenstarsurgical.com") == "https://goldenstarsurgical.com"
     assert normalize_url("linkedin.com/company/x") == "https://linkedin.com/company/x"
     assert normalize_url("https://example.com/a") == "https://example.com/a"

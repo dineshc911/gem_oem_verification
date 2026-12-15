@@ -108,7 +108,7 @@ def test_excel_export(client):
     r = client.get(f"/api/v1/applications/{app_id}/export")
     assert r.status_code == 200
     wb = load_workbook(io.BytesIO(r.content))
-    assert wb.sheetnames == ["Application Summary", "Company Registration", "Ownership and Directors", "Product Verification", "Evidence Ledger",
+    assert wb.sheetnames == ["Profile Table", "Citations", "Application Summary", "Company Registration", "Ownership and Directors", "Product Verification", "Evidence Ledger",
                              "Weightage Scorecard", "Manual Verification", "AI Recommendation", "Human Decision", "Audit History"]
     summary = {row[0].value: row[1].value for row in wb["Application Summary"].iter_rows(min_row=2)}
     assert "SYNTHETIC" in summary["Evidence source notice"] and summary["Rule version"]

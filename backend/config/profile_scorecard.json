@@ -124,20 +124,22 @@
         },
         {
           "id": "gst_registrations",
+          "home_state_gst": true,
           "label": "GST registrations",
           "kind": "observed",
           "weight": 3,
-          "check": "Every GSTIN under the company's PAN, with its state",
+          "check": "The GSTIN of the state in the CIN (UP = Uttar Pradesh = GST code 09); GSTINs of other states are not scored",
           "fields": [
             "gst.registrations"
           ]
         },
         {
           "id": "gst_status",
+          "home_state_gst": true,
           "label": "GST status",
           "kind": "status",
           "weight": 3,
-          "check": "Active or cancelled in each state",
+          "check": "Active or cancelled, for the GSTIN of the state in the CIN",
           "fields": [
             "gst.status"
           ],
@@ -275,13 +277,13 @@
       "title": "Social Media & News",
       "subtitle": "LinkedIn, Instagram, YouTube & news",
       "agents": [
-        "media",
-        "public_intelligence"
+        "media"
       ],
       "short": "Social media and news",
       "items": [
         {
           "id": "linkedin",
+          "single_site_full": true,
           "label": "LinkedIn",
           "kind": "match",
           "fields": [
@@ -293,6 +295,7 @@
         },
         {
           "id": "other_social",
+          "single_site_full": true,
           "label": "Instagram / YouTube / Facebook / X",
           "kind": "any_match",
           "fields": [
@@ -307,6 +310,7 @@
         },
         {
           "id": "news",
+          "single_site_full": true,
           "label": "News coverage",
           "kind": "observed",
           "fields": [
@@ -319,6 +323,7 @@
         },
         {
           "id": "adverse",
+          "single_site_full": true,
           "label": "Adverse media check",
           "kind": "match",
           "fields": [
@@ -341,59 +346,207 @@
       "items": [
         {
           "id": "T1",
-          "label": "T1 Incorporation",
+          "label": "T1 Incorporation 12(a)",
           "kind": "rule",
           "weight": 5,
-          "check": "Is the company incorporated in a land-border country?",
-          "rule_id": "T1"
+          "check": "Entity incorporated, established or registered in a country sharing a land border with India (name, country, registration number, registered address, registration document)",
+          "rule_id": "T1",
+          "conditions": [
+            {
+              "label": "Company name",
+              "prefix": [
+                "applicant.name"
+              ]
+            },
+            {
+              "label": "Country of incorporation",
+              "prefix": [
+                "company.registered_address"
+              ]
+            },
+            {
+              "label": "Registration number (CIN)",
+              "prefix": [
+                "applicant.cin"
+              ]
+            },
+            {
+              "label": "Registered address",
+              "prefix": [
+                "company.registered_address"
+              ]
+            },
+            {
+              "label": "Official registration record (registry page)",
+              "prefix": [
+                "applicant.cin",
+                "applicant.name",
+                "mca.status"
+              ]
+            }
+          ]
         },
         {
           "id": "T2",
-          "label": "T2 Subsidiary",
+          "label": "T2 Subsidiary 12(b)",
           "kind": "rule",
           "weight": 5,
-          "check": "Is it a subsidiary (over 50%) of a land-border entity?",
-          "rule_id": "T2"
+          "check": "Subsidiary of an entity incorporated, established or registered in such a country (parent, parent's registration number and country, relationship, shareholding %)",
+          "rule_id": "T2",
+          "conditions": [
+            {
+              "label": "Parent company named",
+              "prefix": [
+                "holder.pct:"
+              ]
+            },
+            {
+              "label": "Parent registration number",
+              "prefix": [
+                "holder.regno:"
+              ]
+            },
+            {
+              "label": "Parent incorporation country",
+              "prefix": [
+                "holder.country:"
+              ]
+            },
+            {
+              "label": "Shareholding percentage",
+              "prefix": [
+                "holder.pct:"
+              ]
+            }
+          ]
         },
         {
           "id": "T3",
-          "label": "T3 Substantial control",
+          "label": "T3 Substantial control 12(c)",
           "kind": "rule",
           "weight": 7,
-          "check": "Any land-border shareholder over 25% (15% for a partnership or trust); director tests 25/50/50",
-          "rule_id": "T3"
+          "check": "Substantially controlled through entities incorporated, established or registered in such a country (ownership chain, voting and board rights, shareholder agreements)",
+          "rule_id": "T3",
+          "conditions": [
+            {
+              "label": "Direct shareholders and their holdings",
+              "prefix": [
+                "holder.pct:"
+              ]
+            },
+            {
+              "label": "Country of each controlling entity",
+              "prefix": [
+                "holder.country:"
+              ]
+            },
+            {
+              "label": "Board and management on record",
+              "prefix": [
+                "director."
+              ]
+            }
+          ]
         },
         {
           "id": "T4",
-          "label": "T4 Beneficial owner",
+          "label": "T4 Beneficial owner 12(d), 13",
           "kind": "rule",
           "weight": 12,
-          "check": "A land-border citizen effectively owns above the limit, including indirect holdings",
-          "rule_id": "T4"
+          "check": "Beneficial owner situated in such a country (direct and intermediate shareholders, ultimate owner, location, ownership %)",
+          "rule_id": "T4",
+          "conditions": [
+            {
+              "label": "Shareholders and percentages",
+              "prefix": [
+                "holder.pct:"
+              ]
+            },
+            {
+              "label": "Beneficial owner identified with nationality",
+              "prefix": [
+                "person.nationality:"
+              ]
+            },
+            {
+              "label": "Owner location or country",
+              "prefix": [
+                "person.nationality:",
+                "holder.country:"
+              ]
+            }
+          ]
         },
         {
           "id": "T5",
-          "label": "T5 Agent",
+          "label": "T5 Agent 12(e), 14",
           "kind": "rule",
           "weight": 3,
-          "check": "Buys finished goods from a land-border entity and resells them",
-          "rule_id": "T5"
+          "check": "Indian or other agent of an entity covered by the preceding definitions (principal, its country, agent location, agency agreement)",
+          "rule_id": "T5",
+          "conditions": [
+            {
+              "label": "Source of goods stated",
+              "prefix": [
+                "goods_source"
+              ]
+            },
+            {
+              "label": "Manufacturer / product evidence",
+              "prefix": [
+                "product.manufacturer",
+                "company.business_activity"
+              ]
+            }
+          ]
         },
         {
           "id": "T6",
-          "label": "T6 Citizenship",
+          "label": "T6 Citizenship 12(f)",
           "kind": "rule",
           "weight": 6,
-          "check": "Any owner or director is a land-border citizen",
-          "rule_id": "T6"
+          "check": "Natural person who is a citizen of such a country (name, citizenship, role or relationship with the bidder)",
+          "rule_id": "T6",
+          "conditions": [
+            {
+              "label": "Individuals (directors / owners) named",
+              "prefix": [
+                "director.",
+                "person."
+              ]
+            },
+            {
+              "label": "Citizenship stated by a page",
+              "prefix": [
+                "director.nationality:",
+                "person.nationality:"
+              ]
+            }
+          ]
         },
         {
           "id": "T7",
-          "label": "T7 Consortium / JV",
+          "label": "T7 Consortium / JV 12(g)",
           "kind": "rule",
           "weight": 2,
-          "check": "Any JV or consortium partner from a land-border country",
-          "rule_id": "T7"
+          "check": "Consortium or joint venture where any member falls under conditions (a) to (f) (members, their incorporation countries, ownership and director details)",
+          "rule_id": "T7",
+          "conditions": [
+            {
+              "label": "Joint venture / consortium status checked",
+              "prefix": [
+                "consortium",
+                "news."
+              ]
+            },
+            {
+              "label": "Member incorporation countries (none to report when no JV is found)",
+              "prefix": [
+                "consortium"
+              ],
+              "vacuous_when_clear": true
+            }
+          ]
         },
         {
           "id": "T8",
