@@ -30,7 +30,7 @@ class UiStart(BaseModel):
     entity_name: str = Field(default="", max_length=200)
     gstin: str = Field(default="", max_length=21)  # holds a 15-char GSTIN or a 21-char CIN
     demo_case_id: str | None = None
-    fresh: bool = False  # bypass the Claude local cache and the stored findings for this run
+    fresh: bool = False  # bypass the Claude local cache for this run
 
 
 @router.get("/ui", response_class=HTMLResponse, include_in_schema=False)

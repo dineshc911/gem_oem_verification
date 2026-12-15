@@ -69,7 +69,7 @@ def test_agents_not_started_after_the_ceiling_are_recorded(tmp_path, monkeypatch
         def over_budget(self):
             return spent["usd"] >= self.s.claude_max_usd_per_run
 
-        async def research(self, *, system, user, agent, app_id=None, run_id=None, on_turn=None):
+        async def research(self, *, system, user, agent, app_id=None, run_id=None, on_turn=None, valid=None, max_searches=None, max_fetches=None):
             spent["usd"] += 1.0  # each of the first three (parallel) agents costs $1: the ownership agent, launched last, is never started
             self.totals["estimated_cost_usd"] = spent["usd"]
             return ResearchResult(text=json.dumps({"findings": []}))

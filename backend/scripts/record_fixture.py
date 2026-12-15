@@ -41,7 +41,7 @@ def main() -> int:
     a = ap.parse_args()
     cin = a.cin.strip().upper()
 
-    s = Settings(execution_mode="live", claude_record_raw=True, findings_reuse=False, **({} if a.use_cache else {"claude_local_cache": False}))  # a clean run: nothing reused from the result store
+    s = Settings(execution_mode="live", claude_record_raw=True, **({} if a.use_cache else {"claude_local_cache": False}))
     if not s.anthropic_api_key:
         print("ANTHROPIC_API_KEY is not set (backend/.env): nothing was run.")
         return 2

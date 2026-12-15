@@ -102,6 +102,8 @@ def render(cfg_dir: str, r: dict, *, kind: str, cin: str = "", gstin: str = "", 
         text = t["TRIGGERED"].format(finding=_short(finding, 45), source=", ".join(names[:2]) or "open sources", flag_reason=_short(reason, 60))
         return _cap(text, cap)
     if lvl == "UNRESOLVED":
+        if kind == "declaration":  # Annexure III: the officer uploads it; the AI note (when on) replaces this wording
+            return t["UNRESOLVED_ANNEXURE"]
         if tool_need:  # only the tests whose tool is a paid slot worth naming (7: Annexure III, 12: BEN-2)
             return t["UNRESOLVED_TOOL"].format(tools=tool_need)
         act = tpl["next_action_by_kind"].get(kind, tpl["next_action_by_kind"]["default"]).format(gstin=gstin or "the GSTIN")
@@ -130,3 +132,44 @@ def render(cfg_dir: str, r: dict, *, kind: str, cin: str = "", gstin: str = "", 
         return _cap(t["SOCIAL"].format(value_short=value or "Found", site=site), cap)
     suffix = f": {value}" if value else ""
     return _cap(t[lvl].format(site=site, value_suffix=suffix), cap)
+
+
+def searched_by_agent(cfg_dir: str, events: list[dict]) -> dict[str, list[str]]:
+    """{agent: short site names} the agent's own web_search / web_fetch calls reached, from the run's tool.completed events (metadata.queries / metadata.fetched):
+    the hosts of the fetched URLs, `site:` operators in the queries, and any known site named in a query (IndiaMART, Amazon...). Order of first use."""
+    from . import field_verification as fv
+    tpl = _load(str(cfg_dir))
+    known = {v.lower(): v for v in tpl["site_names"].values()}
+    out: dict[str, list[str]] = {}
+    for ev in events:
+        md = ev.get("metadata") or {}
+        agent = ev.get("agent_name")
+        if ev.get("tool_name") != "claude_web" or not agent or not (md.get("queries") or md.get("fetched")):
+            continue
+        names = out.setdefault(agent, [])
+        found: list[str] = []
+        for q in md.get("queries") or []:
+            q = str(q)
+            found += [site_name(tpl, d) for d in re.findall(r"site:([\w.-]+)", q, re.I)]
+            found += [v for k, v in known.items() if len(k) > 3 and k in q.lower()]
+        for u in md.get("fetched") or []:
+            d = fv.domain(str(u))
+            if d:
+                found.append(site_name(tpl, d))
+        for n in found:
+            if n not in names:
+                names.append(n)
+    return out
+
+
+def events_for_run(application_id: str, run_id: str) -> list[dict]:
+    """The run's persisted events (events.jsonl); empty when there are none (replay, fixtures)."""
+    try:
+        from ..config import get_settings
+        from .storage_service import Storage
+        path = Storage(get_settings().data_dir).run_dir(application_id, run_id) / "events.jsonl"
+        if not path.exists():
+            return []
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip().startswith("{")]
+    except Exception:  # noqa: BLE001 - notes never fail a run
+        return []

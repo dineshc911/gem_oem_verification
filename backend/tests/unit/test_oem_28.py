@@ -365,7 +365,7 @@ def test_paid_tool_slots_are_empty_and_tests_that_need_them_are_unresolved_with_
     from backend.app.services import profile_scorecard as ps
     prof = ps.compute(ps.load_profile_config(CFG), [], [], {"applicant": {"name": NAME, "cin": CIN, "directors": []}, "holders": [], "docs": {}}, {"effective_ownership": []}, set())
     rows = {i["no"]: i for s in prof["sections"] for i in s["items"]}
-    assert len(rows) == 28 and "Not found on the pages checked" in rows[19]["notes"] and "document_reader" in rows[6]["notes"] and "document_reader" in rows[11]["notes"]
+    assert len(rows) == 28 and "Not found on the pages checked" in rows[19]["notes"] and "Annexure III" in rows[7]["notes"] and "document_reader" in rows[12]["notes"]
     assert prof["final_decision_status"] == "PENDING_HUMAN_REVIEW" and prof["verdict"]["recommendation"] == "Rejected" and prof["max_score"] == 100
     assert [(s["id"], s["max"]) for s in prof["sections"]] == [("dir", 50), ("gov", 34), ("biz", 8), ("media", 8)]
     assert all("level_label" in i and "multiplier" in i and "critical" in i and "hard_flag" in i and "citations" in i for i in rows.values())

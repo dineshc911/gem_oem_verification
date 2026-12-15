@@ -1,0 +1,218 @@
+{
+ "_note": "A2 source plan. kind: python | search | fetch. class: GOVERNMENT | PUBLIC. A fact is decided by one GOVERNMENT source or two agreeing PUBLIC sources; the runner walks each list in order and stops there.",
+ "sources": {
+  "equitymaster_shp": {
+   "kind": "python",
+   "class": "PUBLIC",
+   "provides": [
+    "shareholding"
+   ]
+  },
+  "screener": {
+   "kind": "python",
+   "class": "PUBLIC",
+   "provides": [
+    "shareholding"
+   ]
+  },
+  "nse_shp": {
+   "kind": "python",
+   "class": "GOVERNMENT",
+   "provides": [
+    "shareholding"
+   ],
+   "optional": true
+  },
+  "gleif": {
+   "kind": "python",
+   "class": "GOVERNMENT",
+   "provides": [
+    "parent"
+   ]
+  },
+  "derive_from_promoters": {
+   "kind": "python",
+   "class": "PUBLIC",
+   "provides": [
+    "parent"
+   ]
+  },
+  "sec_edgar": {
+   "kind": "python",
+   "class": "GOVERNMENT",
+   "provides": [
+    "parent"
+   ],
+   "when": "parent_country == US"
+  },
+  "companies_house": {
+   "kind": "python",
+   "class": "GOVERNMENT",
+   "provides": [
+    "parent",
+    "upstream"
+   ],
+   "when": "parent_country == GB and COMPANIES_HOUSE_API_KEY"
+  },
+  "rating_rationale_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "parent",
+    "shareholding",
+    "control",
+    "nature"
+   ],
+   "query": "\"{name}\" rating rationale (site:icra.in OR site:careratings.com OR site:crisilratings.com OR site:acuite.in OR site:indiaratings.co.in)",
+   "extract": "haiku"
+  },
+  "annual_report_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "parent"
+   ],
+   "query": "\"{name}\" annual report subsidiaries holding company"
+  },
+  "parent_annual_report_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "parent"
+   ],
+   "query": "\"{parent}\" annual report subsidiaries"
+  },
+  "holding_company_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "parent"
+   ],
+   "query": "\"{name}\" \"holding company\""
+  },
+  "company_site_annual_return": {
+   "kind": "fetch",
+   "class": "PUBLIC",
+   "provides": [
+    "shareholding"
+   ],
+   "query": "site:{company_domain} \"annual return\""
+  },
+  "tofler_zauba": {
+   "kind": "fetch",
+   "class": "PUBLIC",
+   "provides": [
+    "shareholding"
+   ],
+   "secondary": true
+  },
+  "company_board_page": {
+   "kind": "fetch",
+   "class": "PUBLIC",
+   "provides": [
+    "control"
+   ]
+  },
+  "exchange_filing_search": {
+   "kind": "search",
+   "class": "GOVERNMENT",
+   "provides": [
+    "control"
+   ],
+   "query": "\"{name}\" board of directors Chairman Managing Director site:bseindia.com OR site:nseindia.com"
+  },
+  "brsr_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "nature"
+   ],
+   "query": "{name} manufacturing plants BRSR"
+  },
+  "company_site_fetch": {
+   "kind": "fetch",
+   "class": "PUBLIC",
+   "provides": [
+    "nature"
+   ]
+  },
+  "parent_major_shareholders_search": {
+   "kind": "search",
+   "class": "PUBLIC",
+   "provides": [
+    "upstream"
+   ],
+   "query": "\"{parent}\" \"major shareholders\"",
+   "when": "listed foreign parent"
+  }
+ },
+ "listed": {
+  "shareholding": [
+   "equitymaster_shp",
+   "screener",
+   "nse_shp"
+  ],
+  "parent": [
+   "gleif",
+   "derive_from_promoters",
+   "annual_report_search"
+  ],
+  "control": [
+   "company_board_page",
+   "exchange_filing_search"
+  ],
+  "nature": [
+   "brsr_search",
+   "company_site_fetch"
+  ]
+ },
+ "foreign_subsidiary": {
+  "parent": [
+   "gleif",
+   "rating_rationale_search",
+   "parent_annual_report_search",
+   "sec_edgar",
+   "companies_house"
+  ],
+  "shareholding": [
+   "rating_rationale_search",
+   "company_site_annual_return",
+   "tofler_zauba"
+  ],
+  "upstream": [
+   "parent_major_shareholders_search"
+  ],
+  "control": [
+   "company_board_page",
+   "rating_rationale_search"
+  ],
+  "nature": [
+   "company_site_fetch",
+   "rating_rationale_search"
+  ]
+ },
+ "unlisted_indian": {
+  "shareholding": [
+   "rating_rationale_search",
+   "company_site_annual_return",
+   "tofler_zauba"
+  ],
+  "parent": [
+   "gleif",
+   "rating_rationale_search",
+   "holding_company_search"
+  ],
+  "control": [
+   "company_board_page",
+   "rating_rationale_search"
+  ],
+  "nature": [
+   "company_site_fetch",
+   "rating_rationale_search"
+  ]
+ },
+ "llp": {
+  "_note": "same as unlisted_indian; partners in place of shareholders",
+  "same_as": "unlisted_indian"
+ }
+}

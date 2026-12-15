@@ -146,7 +146,7 @@ def test_run_research_collects_cited_urls_orders_ownership_last_and_totals_usage
             self.totals = {"prompt_tokens": 500, "output_tokens": 250, "cache_write_tokens": 0, "cache_read_tokens": 0, "web_searches": 10,
                            "web_fetches": 5, "estimated_cost_usd": 0.15, "claude_calls": 5}
 
-        async def research(self, *, system, user, agent, app_id=None, run_id=None, on_turn=None):
+        async def research(self, *, system, user, agent, app_id=None, run_id=None, on_turn=None, valid=None, max_searches=None, max_fetches=None):
             order.append(agent)
             assert "web_search" in system and "PREFETCHED" not in user
             if agent in ("ownership", "control"):
@@ -160,7 +160,7 @@ def test_run_research_collects_cited_urls_orders_ownership_last_and_totals_usage
     monkeypatch.setattr(runner, "ClaudeResearch", FakeResearch)
     s = settings(tmp_path, check_citation_links=False)
     out = asyncio.run(runner.run_research(s, "app", "run", _form(), lambda et, msg="", **kw: events.append(et)))
-    assert set(order[-2:]) == {"ownership", "control"} and set(order) == set(runner.AGENT_KEYS)
+    assert set(order[-4:]) == {"ownership", "control"}  # each LATE lane may also make its extra call (rating-rationale search, manufacturing check) and set(order) == set(runner.AGENT_KEYS)
     assert all(a["status"] == "COMPLETED" for a in out["agents"].values())
     ev = out["evidence"]
     assert len(ev) == 2 * len(runner.AGENT_KEYS)

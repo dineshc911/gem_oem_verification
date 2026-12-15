@@ -25,8 +25,6 @@ class Settings(BaseSettings):
     claude_aux_model: str = "claude-haiku-5-5"  # text-only calls: table notes, explanation, Probe42 summary (cheapest tier)
     claude_research_effort: str = "medium"  # low | medium | high | xhigh | max: the main output-token lever
     claude_aux_effort: str = "low"
-    findings_ttl_days: int = 30  # findings younger than this are reused from data/findings/<CIN>/; only unresolved tests are researched again
-    findings_reuse: bool = True
     claude_max_searches_per_agent: int = 8  # web_search max_uses per agent run
     claude_max_fetches_per_agent: int = 6  # web_fetch max_uses per agent run
     claude_fetch_max_content_tokens: int = 10000  # cap on page tokens a single web_fetch can put in context
@@ -34,6 +32,9 @@ class Settings(BaseSettings):
     claude_aux_max_tokens: int = 8000
     claude_max_continuations: int = 4  # pause_turn resumptions per agent run
     registry_gate: bool = True  # verify CIN <-> name from public registry pages (no model) before any paid search
+    sec_user_agent: str = ""  # SEC EDGAR requires '<app name> <contact email>'; blank = the sec_edgar source is skipped
+    companies_house_api_key: str = ""  # blank = the companies_house source is skipped
+    refresh_cache: bool = False  # set per run by the Refresh flag: the per-CIN fact cache (result_store) is not read
     claude_local_cache: bool = True  # identical research request within search_cache_ttl_seconds -> no API call
     claude_record_raw: bool = False  # keep each agent's raw web_search / web_fetch results on the result (only scripts/record_fixture.py sets it)
     claude_web_search_usd_per_1k: float = 10.0  # for the cost estimate only: confirm against current Anthropic pricing

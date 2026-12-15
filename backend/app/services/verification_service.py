@@ -12,7 +12,7 @@ from pathlib import Path
 from ..schemas.evidence import AccessStatus, Evidence, VerificationStatus
 from . import evidence_aggregator as agg
 from . import manual_review_service as mrs
-from . import ownership_calculator, profile_scorecard, recommendation_service, rule_engine
+from . import note_writer, ownership_calculator, profile_scorecard, recommendation_service, rule_engine
 from .scoring_engine import Scorer, load_weightage, norm
 
 TRUST_FOR_UPGRADE = 0.85  # only highly reliable evidence can raise a proof level to "verified"
@@ -306,6 +306,21 @@ def compute(*, application_id: str, run_id: str, form: dict, evidence: list[Evid
         "tests": analysis["tests"], "form_checks": analysis["checks"], "requests_to_applicant": analysis["requests"],
         "computed_at": datetime.now(timezone.utc).isoformat(),
     }
-    profile = profile_scorecard.compute(pcfg, evidence, rules, form2, ownership, border)
+    searched = note_writer.searched_by_agent(cfg_dir, note_writer.events_for_run(application_id, run_id))
+    profile = profile_scorecard.compute(pcfg, evidence, rules, form2, ownership, border, searched)
+    try:  # A1: the company type (shown in the UI header) and the source plan for it
+        from . import company_type as _ct
+        from . import source_plan as _sp
+        _cin = profile_scorecard._cin_for(form2, evidence)
+        profile["company_type"] = _ct.classify(_cin, evidence)
+        profile["source_plan"] = _sp.plan_for(cfg_dir, profile["company_type"]["company_type"])
+    except Exception:  # noqa: BLE001 - informative only
+        pass
+    try:  # B1: the graph the land-border tests read, saved with the ownership result (inspection / UI)
+        from . import oem_scoring as _oem
+        _r = _oem.load_rules(cfg_dir)
+        ownership = {**ownership, "evidence_graph": ownership_calculator.evidence_graph(evidence, _oem.Border(_r).canon, lambda v: _oem.is_none_statement(_r, v), set(_r.border), _r.threshold)}
+    except Exception:  # noqa: BLE001 - the graph is informative; scoring does not depend on this copy
+        pass
     return {"evidence": evidence, "field_results": fields, "ownership": ownership, "rules": rules, "scorecard": scorecard, "profile": profile,
             "recommendation": rec, "tasks": new_tasks, "adjustments": adjustments, "effective_form": form2, "no_record": no_record}

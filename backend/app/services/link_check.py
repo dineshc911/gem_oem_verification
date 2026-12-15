@@ -27,6 +27,9 @@ LOGIN_WALL_MARKERS = ("log in to view", "login to view", "sign in to view", "log
                       "sign up to view", "register to view", "create a free account to", "create an account to view", "please log in to access",
                       "please sign in to access", "you must be logged in")
 
+LOGIN_REASON = "the page needs a login or sign-up to show its content"
+DETERMINISTIC_PROVIDERS = ("screener", "nse_shp", "gleif", "equitymaster")  # read in Python from the source itself: never dropped by a link check
+
 UA = "Mozilla/5.0 (compatible; GeM-OEM-Verification/1.0; link check)"
 
 
@@ -50,8 +53,16 @@ async def _fetch(client: httpx.AsyncClient, url: str, sem: asyncio.Semaphore) ->
                 if r.status_code in (404, 410):
                     return f"page not found (HTTP {r.status_code})", ""
                 if r.status_code >= 500:
-                    # many lookup sites answer a non-browser client with a 5xx while serving the page to people: a server error says
-                    # nothing about whether the page exists, so it is not checkable rather than dead
+                    # many lookup sites answer a non-browser client with a 5xx while serving the page to people: a server error alone says
+                    # nothing about whether the page exists, so it is not checkable rather than dead. But when the body is the site's own
+                    # error page ("An error occurred while processing your request"), people see the same error: the link is dead.
+                    chunk = b""
+                    async for part in r.aiter_bytes():
+                        chunk += part
+                        if len(chunk) >= 100_000:
+                            break
+                    if any(m in _visible_text(chunk.decode("utf-8", "ignore")) for m in ERROR_PAGE_MARKERS):
+                        return f"the page shows an error message instead of content (HTTP {r.status_code})", ""
                     return f"{UNVERIFIABLE}: the site returned a server error to the link checker (HTTP {r.status_code})", ""
                 if r.status_code == 401:
                     return "the page needs a login (HTTP 401)", ""
@@ -75,7 +86,7 @@ async def _fetch(client: httpx.AsyncClient, url: str, sem: asyncio.Semaphore) ->
     if any(m in text for m in ERROR_PAGE_MARKERS):
         return "the page shows an error message instead of content", text
     if any(m in text for m in LOGIN_WALL_MARKERS):
-        return "the page needs a login or sign-up to show its content", text
+        return LOGIN_REASON, text
     return None, text
 
 
@@ -129,7 +140,21 @@ async def _inspect(urls: set[str], timeout: float, parallel: int = 8) -> tuple[d
     async with httpx.AsyncClient(follow_redirects=True, timeout=timeout, headers={"User-Agent": UA}) as client:
         got = await asyncio.gather(*(_fetch(client, u, sem) for u in urls))
     return ({u: why for u, (why, _t) in zip(urls, got, strict=True) if why},
-            {u: _alnum(t) for u, (why, t) in zip(urls, got, strict=True) if not why and len(t) > 1500})
+            {u: _alnum(t) for u, (why, t) in zip(urls, got, strict=True) if (not why and len(t) > 1500) or (why == LOGIN_REASON and t)})
+
+
+def _value_in_page(value: object, page: str) -> bool:
+    """Is the cited value (a number or text) on the page? `page` is the page text reduced to letters and digits."""
+    if value in (None, "", []):
+        return False
+    v = _alnum(", ".join(map(str, value)) if isinstance(value, list) else str(value))
+    if not v:
+        return False
+    if isinstance(value, (int, float)) or re.fullmatch(r"[\d.,% ]+", str(value)):
+        n = str(value).replace("%", "").replace(",", "").strip()
+        forms = {_alnum(n), _alnum(f"{float(n):.2f}") if re.fullmatch(r"\d+(\.\d+)?", n) else "", _alnum(f"{float(n):.1f}") if re.fullmatch(r"\d+(\.\d+)?", n) else ""}
+        return any(f and f in page for f in forms)
+    return v in page
 
 
 async def drop_dead_citations(evidence: list[Evidence], timeout: float = 6.0) -> tuple[list[Evidence], dict[str, str]]:
@@ -144,8 +169,10 @@ async def drop_dead_citations(evidence: list[Evidence], timeout: float = 6.0) ->
     notes: dict[int, str] = {}
     for i, e in enumerate(evidence):
         u = e.source_url
-        if u not in urls:
+        if u not in urls or (e.provider_name or "") in DETERMINISTIC_PROVIDERS:
             continue
+        if u in bad and bad[u] == LOGIN_REASON and u in texts and _value_in_page(e.observed_value, texts[u]):
+            continue  # a login marker on the page, but the cited value is on it: the page shows it without an account
         if u in bad:
             (notes if bad[u].startswith(UNVERIFIABLE) else reasons)[i] = bad[u]
         elif u in texts:

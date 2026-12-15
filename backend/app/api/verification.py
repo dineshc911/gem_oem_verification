@@ -11,7 +11,9 @@ router = APIRouter(prefix="/api/v1/applications", tags=["verification"])
 
 @router.post("/{application_id}/verify", status_code=202, dependencies=[Depends(spend)])
 async def start_verification(application_id: str, response: Response, idempotency_key: str | None = Header(default=None),
-                       c: Container = Depends(container)):
+                       refresh: bool = False, c: Container = Depends(container)):
+    if refresh:  # skip the per-CIN fact cache and the Claude local cache for this run
+        c.executor.fresh.add(application_id)
     status, created = c.executor.start(application_id, idempotency_key)
     if not created:
         response.status_code = 200  # duplicate request: existing run returned, nothing new started

@@ -43,7 +43,7 @@ OFFICER = {"X-Officer-Id": "officer1", "X-Officer-Token": "demo-officer-token"}
 @pytest.fixture(autouse=True)
 def _no_free_tool_network(monkeypatch):
     """Unit tests never reach the internet: the free tools (GLEIF, RDAP) answer 'unavailable' unless a test replaces them."""
-    from backend.app.services import gleif_lookup, rdap_lookup
+    from backend.app.services import equitymaster_shp, gleif_lookup, listed_shareholding, nse_shp, rdap_lookup
 
     async def gleif(cin, client=None):
         return {"status": "unavailable", "url": gleif_lookup.api_url(cin)}
@@ -52,3 +52,15 @@ def _no_free_tool_network(monkeypatch):
         return {"status": "unavailable", "url": rdap_lookup.BASE + site, "domain": site}
     monkeypatch.setattr(gleif_lookup, "lookup", gleif)
     monkeypatch.setattr(rdap_lookup, "lookup", rdap)
+
+    async def screener(cin, name, evidence, client=None):
+        return {"status": "unavailable"}
+    monkeypatch.setattr(listed_shareholding, "lookup", screener)
+
+    async def nse(symbol, client=None):
+        return {"status": "unavailable"}
+    monkeypatch.setattr(nse_shp, "lookup", nse)
+
+    async def eqm(name, cin, evidence=None, client=None):
+        return {"status": "unavailable"}
+    monkeypatch.setattr(equitymaster_shp, "lookup", eqm)

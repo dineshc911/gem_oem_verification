@@ -462,12 +462,20 @@
       "other_dii": {
         "aliases": [
           "other dii",
-          "dii",
-          "diis",
           "domestic institutional investors",
           "other domestic institutions",
           "insurance companies",
           "banks"
+        ],
+        "country": "india"
+      },
+      "dii_total": {
+        "aliases": [
+          "dii total",
+          "dii",
+          "diis",
+          "total dii",
+          "domestic institutional investors total"
         ],
         "country": "india"
       },
@@ -482,6 +490,34 @@
           "retail investors"
         ],
         "country": "india"
+      },
+      "government": {
+        "aliases": [
+          "government",
+          "govt",
+          "central government",
+          "state government"
+        ],
+        "country": "india"
+      },
+      "promoters_foreign": {
+        "aliases": [
+          "promoters foreign",
+          "promoter foreign",
+          "promoter foreign holding",
+          "foreign promoters",
+          "promoters foreign holding"
+        ],
+        "country": "promoters_foreign"
+      },
+      "promoters_indian": {
+        "aliases": [
+          "promoters indian",
+          "promoter indian",
+          "indian promoters",
+          "promoter indian holding"
+        ],
+        "country": "promoters_indian"
       }
     },
     "inference_words": [

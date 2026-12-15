@@ -47,8 +47,7 @@ Tests that are "never a hard flag" only add a review note. Thresholds are config
 ## Free tools and paid slots
 `utils/id_checks.py` (CIN decode, GSTIN checksum, PAN from GSTIN, PAN type letter, home-state GSTIN) and the web APIs
 `services/gleif_lookup.py` (LEI record, parents, exceptions) and `services/rdap_lookup.py` (domain registration) run before the agents.
-Each run's findings are stored in `data/findings/<CIN>/<date>.json`; a record younger than `FINDINGS_TTL_DAYS` (30) is reused and only
-unresolved tests are researched again. Paid tools are empty slots in `clients/tool_slots.py`, reported as NOT_CONFIGURED:
+Each run's findings are saved in `data/findings/<CIN>/<date>.json` for inspection; nothing is reused: every agent searches on every run. Paid tools are empty slots in `clients/tool_slots.py`, reported as NOT_CONFIGURED:
 `company_data_api` (Probe42, configured only with its key and base URL), `gst_lookup`, `foreign_registry_lookup`, `trade_data_lookup`,
 `document_reader`. A test whose tool is missing is unresolved and listed under manual checks.
 

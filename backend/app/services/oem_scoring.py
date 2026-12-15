@@ -294,11 +294,31 @@ def _country_rows(ctx: Ctx, evs: list[Evidence], *, quote_for_none: bool = False
     return rows
 
 
+def _no_parent_from_promoters(ctx: Ctx, item: dict) -> dict | None:
+    """Test 2 for a listed company: no holding company when the promoters are Indian (foreign promoter holding 0%, or every named promoter holder is an
+    Indian individual / trust / company), GLEIF shows a reporting exception or nothing, and no source names a holding company."""
+    r = ctx.rules
+    if not ctx.cin.startswith("L"):
+        return None
+    named_parent = [e for e in ctx.findings if raw_usable(e) and (
+        (e.field_name == "parent.name" and not is_none_statement(r, e.observed_value)) or
+        (e.field_name in ("parent.country", "gleif.parent.country") and not is_none_statement(r, e.observed_value)))]
+    if named_parent:
+        return None
+    pv = promoters_view(ctx)
+    if pv["country"] != "india" or pv["foreign_pct"] > 0 or not pv["srcs"]:
+        return None
+    return result(r, item, pv["level"], value="none", srcs=pv["srcs"],
+                  note="No holding company: promoters are Indian (foreign promoter holding 0%).")
+
+
 def ev_country(ctx: Ctx, item: dict, *, hard_ok: bool = True) -> dict:
     """Countries named for the entity / parent / layer. Any land-border country = triggered. India (test 1) or 'no holding company' (test 2)
     or a non-land-border country = pass at the level of the sources that say so."""
     r = ctx.rules
     rows = _country_rows(ctx, ctx.pick(item), quote_for_none=item["no"] == 2)
+    if not rows and item["no"] == 2 and (derived := _no_parent_from_promoters(ctx, item)):
+        return derived
     if not rows:
         gleif = " GLEIF reports a parent reporting exception, which is supporting evidence only: a page stating there is no holding company is still needed." if (
             item["no"] == 2 and any(e.field_name.startswith("gleif.parent.exception") for e in ctx.findings)) else ""
@@ -321,7 +341,7 @@ def ev_country(ctx: Ctx, item: dict, *, hard_ok: bool = True) -> dict:
 
 
 def _pct(v) -> float | None:
-    m = re.search(r"(\d+(?:\.\d+)?)", str(v or "").replace(",", ""))
+    m = re.search(r"(\d+(?:\.\d+)?)", str("" if v is None else v).replace(",", ""))
     return float(m.group(1)) if m else None
 
 
@@ -333,9 +353,11 @@ def _category_of(rules: Rules, holder: str) -> str | None:
     return None
 
 
-def _figure_level(rules: Rules, figs: list[tuple[float, Src]]) -> tuple[float, str, list[Src]]:
+def _figure_level(rules: Rules, figs: list[tuple[float, Src]], *, same_side_of: float | None = None) -> tuple[float, str, list[Src]]:
     """One holder's figure from several sources -> (accepted figure, level, sources). An exchange filing (GOVERNMENT) is enough; otherwise two
-    independent domains whose figures are within the tolerance (0.5 points) are full; one domain, or figures that disagree, are one public source."""
+    independent domains whose figures are within the tolerance (0.5 points) are full; one domain, or figures that disagree, are one public source.
+    same_side_of: for a figure that only matters through a limit (the FII/FPI share in the worst case), two independent domains whose figures all
+    stay at or below that limit also agree (the sources show different quarters; the conclusion is the same)."""
     best: tuple[int, float, list[Src]] = (-1, 0.0, [])
     for p, _s in figs:
         near = [s for q, s in figs if abs(q - p) <= rules.tolerance]
@@ -343,13 +365,16 @@ def _figure_level(rules: Rules, figs: list[tuple[float, Src]]) -> tuple[float, s
         if score > best[0]:
             best = (score, p, near)
     p, near = best[1], best[2]
-    return p, group_level(near, rules), [s for _q, s in figs]
+    lvl = group_level(near, rules)
+    if same_side_of is not None and rules.mult[lvl] < rules.mult[L_AGREE]:
+        every = [s for _q, s in figs]
+        if len({s.domain for s in every if s.cls == PUBLIC}) >= rules.min_agree and all(q <= same_side_of for q, _s in figs):
+            lvl = L_AGREE
+    return p, lvl, [s for _q, s in figs]
 
 
-def ev_ownership(ctx: Ctx, item: dict) -> dict:
-    """Test 8. Shareholding-pattern categories (promoters, fii_fpi, mutual_funds, other_dii, retail_and_others) and named holders of 5% or more.
-    Countries are set here: MF / other DII / resident retail = India; promoters = India when every named holder is Indian; FII/FPI = foreign_unknown.
-    Worst case: land-border % + foreign_unknown % at or below the limit is a pass, even if all of it were land-border."""
+def _holdings(ctx: Ctx, item: dict) -> dict:
+    """The holder.pct / holder.country findings of test 8, grouped: figures per holder (categories and named holders), countries, sources."""
     r = ctx.rules
     figs: dict[str, list[tuple[float, Src]]] = {}
     label: dict[str, str] = {}
@@ -366,63 +391,108 @@ def ev_ownership(ctx: Ctx, item: dict) -> dict:
         if kind == "holder.pct":
             p = _pct(e.observed_value)
             if p is not None:
-                figs.setdefault(key, []).append((p, make_src(r, e)))
+                src = make_src(r, e)
+                if key == "retail_and_others":  # a page that splits Retail and Others (e.g. 11.785 + 12.048): both are "public"; add them per page
+                    same = next((i for i, (_q, s2) in enumerate(figs.get(key, [])) if s2.url == src.url and name.lower() != label.get(key, "").lower()), None)
+                    if same is not None:
+                        q0, s0 = figs[key][same]
+                        figs[key][same] = (q0 + p, s0)
+                        continue
+                figs.setdefault(key, []).append((p, src))
                 label.setdefault(key, name)
                 if cat:
                     cats.add(cat)
         elif kind == "holder.country":
             country[key] = ctx.border.canon(e.observed_value)
             csrc.setdefault(key, []).append(make_src(r, e))
+    return {"figs": figs, "label": label, "cats": cats, "country": country, "csrc": csrc}
+
+
+def promoters_view(ctx: Ctx, h: dict | None = None) -> dict:
+    """Where the promoters are from. India when promoters_foreign is 0, or every named promoter holder is Indian; the foreign promoter % (if any) is
+    returned separately. -> {country: india|<land-border>|unknown, level, srcs, foreign_pct, basis}."""
+    r = ctx.rules
+    h = h or _holdings(ctx, r.items[8])
+    figs, country, csrc = h["figs"], h["country"], h["csrc"]
+    named = [k for k in figs if k not in h["cats"] and k not in ("promoters_foreign", "promoters_indian")]
+    if country.get("promoters"):
+        return {"country": country["promoters"], "level": group_level(csrc["promoters"], r), "srcs": csrc["promoters"], "foreign_pct": 0.0, "basis": "stated"}
+    if "promoters_foreign" in figs:
+        pf, lvl, srcs = _figure_level(r, figs["promoters_foreign"])
+        if r.mult[lvl] < r.mult[L_AGREE] and len(figs.get("promoters", [])) >= 2:
+            # the foreign share is on one public page; the promoter TOTAL of two independent sites agrees (28.50 = 28.50): two agreeing sources
+            _tp, tl, tsrc = _figure_level(r, figs["promoters"])
+            if tl == L_AGREE and pf == 0:
+                lvl, srcs = L_AGREE, srcs + tsrc
+        return {"country": "india", "level": lvl, "srcs": srcs, "foreign_pct": pf, "basis": "promoters_foreign"}
+    known = [k for k in named if k in country]
+    if known and len(known) == len(named) and all(country[k] == "india" for k in known):
+        srcs = [s for k in known for s in csrc[k]]
+        return {"country": "india", "level": group_level(srcs, r), "srcs": srcs, "foreign_pct": 0.0, "basis": "named"}
+    bor = next((country[k] for k in known if country[k] in r.border), None)
+    return {"country": bor or "unknown", "level": L_UNRES, "srcs": [], "foreign_pct": 0.0, "basis": "none"}
+
+
+def ev_ownership(ctx: Ctx, item: dict) -> dict:
+    """Test 8. Shareholding-pattern categories (promoters, fii_fpi, mutual_funds, other_dii, government, retail_and_others) and named holders of 5% or more.
+    Countries are set here: MF / DII / government / resident retail = India; promoters = India per promoters_view; FII/FPI = foreign_unknown.
+    Worst case: land-border % + foreign_unknown % (+ any foreign promoter %) at or below the limit is a pass, even if all of it were land-border."""
+    r = ctx.rules
+    h = _holdings(ctx, item)
+    figs, label, cats, country, csrc = h["figs"], h["label"], h["cats"], h["country"], h["csrc"]
     if not figs:
         return unresolved(r, item, "No shareholding found: " + item.get("unresolved_when", "") + ".")
+    cats.discard("promoters_foreign")  # shares OF the promoters, not separate holders
+    cats.discard("promoters_indian")
     pct, level, fsrc = {}, {}, {}
     for k, f in figs.items():
-        pct[k], level[k], fsrc[k] = _figure_level(r, f)
-    named = [k for k in pct if k not in cats]
+        pct[k], level[k], fsrc[k] = _figure_level(r, f, same_side_of=r.threshold if k == "fii_fpi" else None)
+    named = [k for k in pct if k not in cats and k not in ("promoters_foreign", "promoters_indian")]
     border_named = sum(pct[k] for k in named if country.get(k) in r.border)
     if cats:  # category mode: countries are set in code
+        pv = promoters_view(ctx, h)
         ctry: dict[str, str] = {}
         for k in cats:
             c = r.categories[k]["country"]
-            if c == "promoters":
-                known = [country[n] for n in named if n in country]
-                if country.get(k):
-                    c = country[k]
-                elif named and len(known) == len(named) and all(x == "india" for x in known):
-                    c = "india"
-                elif any(x in r.border for x in known):
-                    c = next(x for x in known if x in r.border)
-                else:
-                    c = "unknown"
-            ctry[k] = c
+            ctry[k] = pv["country"] if c == "promoters" else c
         border_total = border_named + sum(pct[k] for k in cats if ctry[k] in r.border)
-        foreign = sum(pct[k] for k in cats if ctry[k] in ("foreign_unknown", "unknown"))
-        covered = sum(pct[k] for k in cats)
+        foreign = sum(pct[k] for k in cats if ctry[k] in ("foreign_unknown", "unknown")) + (pv["foreign_pct"] if "promoters" in cats else 0.0)
+        dii_note = ""
+        if "dii_total" in cats and ("mutual_funds" in cats or "other_dii" in cats):
+            parts = pct.get("mutual_funds", 0.0) + pct.get("other_dii", 0.0)
+            if abs(pct["dii_total"] - parts) > r.tolerance:
+                dii_note = f" DIIs total {pct['dii_total']:g}% differs from mutual funds + other DIIs ({parts:g}%)."
+        # DIIs are reported either as one row (dii_total) or split (mutual_funds + other_dii): count them once
+        covered = sum(pct[k] for k in cats if not (k == "dii_total" and ("mutual_funds" in cats or "other_dii" in cats)))
         remainder = max(0.0, 100.0 - covered) if covered < 95.0 else 0.0  # categories that were not reported could hold anything
         worst = border_total + foreign + remainder
-        rows = [{"holder": label[k], "pct": pct[k], "country": ctry.get(k) or country.get(k, "unknown"), "category": k in cats} for k in sorted(pct, key=lambda x: -pct[x])]
-        ctx.aux[8] = {"rows": rows, "srcs": [s for v in fsrc.values() for s in v]}
+        rows = [{"holder": label[k], "pct": pct[k], "country": ctry.get(k) or country.get(k, "unknown"), "category": k in cats} for k in sorted((k for k in pct if k not in ("promoters_foreign", "promoters_indian")), key=lambda x: -pct[x])]
         allsrc = [s for v in fsrc.values() for s in v] + [s for v in csrc.values() for s in v]
+        ctx.aux[8] = {"rows": rows, "srcs": allsrc, "promoters": pv["country"] if "promoters" in cats else None}
         if border_total > r.threshold:
             msg = f"Land-border holders together hold {border_total:g}% (more than {r.threshold:g}%)."
             return result(r, item, L_TRIG, value=f"{border_total:g}%", srcs=allsrc, hard=msg, note=msg, values=rows)
         if worst > r.threshold:
-            return unresolved(r, item, f"Land-border holdings are {border_total:g}%, but {foreign + remainder:g}% is held by holders whose country is not known (FII/FPI, unreported categories): "
+            why = "the promoters' nationality is not shown" if "promoters" in cats and pv["country"] == "unknown" else "FII/FPI and unreported categories"
+            return unresolved(r, item, f"Land-border holdings are {border_total:g}%, but {foreign + remainder:g}% is held by holders whose country is not known ({why}): "
                                        f"even if all of it were land-border the total ({worst:g}%) could exceed {r.threshold:g}%.")
-        material = [k for k in pct if pct[k] >= 5 or k in ("fii_fpi",)]
-        lvl = min((level[k] for k in material), key=lambda L: r.mult[L], default=L_UNRES)
+        # the level follows the facts the pass rests on: the foreign-unknown share and where the promoters are from
+        decisive = [level[k] for k in cats if ctry[k] in ("foreign_unknown", "unknown")]
+        if "promoters" in cats:
+            decisive.append(pv["level"])
+        lvl = min(decisive, key=lambda L: r.mult[L], default=L_UNRES)
         note = f"Foreign holders total {worst:g}%; even if all were land-border, that is below {r.threshold:g}%." if worst < r.threshold else \
             f"Foreign holders total {worst:g}%; even if all were land-border, that is not above {r.threshold:g}%."
-        return result(r, item, lvl, value=f"{border_total:g}% land-border", srcs=allsrc, note=note, values=rows)
+        return result(r, item, lvl, value=f"{border_total:g}% land-border", srcs=allsrc, note=note + dii_note, values=rows)
     border_total = border_named
-    unknown_total = sum(p for h, p in pct.items() if h not in country)
+    unknown_total = sum(p for h2, p in pct.items() if h2 not in country)
     allsrc = [s for v in fsrc.values() for s in v] + [s for v in csrc.values() for s in v]
-    rows = [{"holder": label[h], "pct": p, "country": country.get(h, "unknown")} for h, p in sorted(pct.items(), key=lambda x: -x[1])]
-    ctx.aux[8] = {"rows": rows, "srcs": allsrc}
+    rows = [{"holder": label[k], "pct": p, "country": country.get(k, "unknown")} for k, p in sorted(pct.items(), key=lambda x: -x[1])]
+    ctx.aux[8] = {"rows": rows, "srcs": allsrc, "promoters": None}
     if border_total > r.threshold:
         msg = f"Land-border holders together hold {border_total:g}% (more than {r.threshold:g}%)."
-        return result(r, item, L_TRIG, value=f"{border_total:g}%", srcs=[s for h in pct if country.get(h) in r.border for s in fsrc[h]], hard=msg, note=msg, values=rows)
-    known = [s for h in pct if h in country for s in fsrc[h]]
+        return result(r, item, L_TRIG, value=f"{border_total:g}%", srcs=[s for k in pct if country.get(k) in r.border for s in fsrc[k]], hard=msg, note=msg, values=rows)
+    known = [s for k in pct if k in country for s in fsrc[k]]
     if not known:
         return unresolved(r, item, "Shareholdings were found but no holder's country was: cannot rule out a land-border holding.")
     lvl = group_level(known, r)
@@ -451,11 +521,20 @@ def ev_layers(ctx: Ctx, item: dict) -> dict:
         else:
             down.append((country if d == "downstream" else f"{country}|nodir", e))
     up_hit = [(c, e) for c, e in up if c in r.border]
+    # B1: the ownership graph's rule for test 3 - land-border entities up the chain trigger when they control, when a share is unknown, or when the % known adds to more than the limit
+    from .ownership_calculator import evidence_graph
+    g = evidence_graph(ctx.findings, ctx.border.canon, lambda v: is_none_statement(r, v), set(r.border), r.threshold)
+    ctx.aux["graph"] = g
+    graph_note = ""
+    if up_hit and g["upstream_border"]["entities"] and not g["upstream_border"]["triggered"]:
+        graph_note = (f" Land-border holder(s) up the chain ({', '.join(g['upstream_border']['entities'])}) hold {g['upstream_border']['combined_pct']:g}% combined, "
+                  f"not more than {r.threshold:g}%, and no control was reported: not triggered.")
+        up_hit = []
     side = [(c.split("|")[0], e, c.endswith("|nodir")) for c, e in down if c.split("|")[0] in r.border]
-    review = None
+    review = graph_note.strip() or None
     if side:
         names = ", ".join(sorted({c.title() for c, _e, _n in side}))
-        review = (f"Bidder holds majority stakes in JVs with {names} partners; not control over the bidder. If the GeM seller is one of these JVs, rerun the checks on it.")
+        review = ((review + " " if review else "") + f"Bidder holds majority stakes in JVs with {names} partners; not control over the bidder. If the GeM seller is one of these JVs, rerun the checks on it.")
         if any(n for _c, _e, n in side):
             review += " Some findings did not say whether the entity is upstream or downstream, so they were not scored."
     if up_hit:
@@ -474,9 +553,10 @@ def ev_layers(ctx: Ctx, item: dict) -> dict:
                       values=[{"value": k, "domains": sorted({s.domain for s in v})} for k, v in groups.items()],
                       note=("Sources disagree; lower level used. " if conflict else "") + f"No upstream land-border layer found ({shown}).")
     t8, aux = ctx.results.get(8), ctx.aux.get(8)
-    if t8 and aux and t8["level"] not in (L_UNRES, L_TRIG) and aux["rows"] and aux["rows"][0]["country"] == "india":
+    indian = aux and (aux["promoters"] == "india" if aux.get("promoters") else bool(aux["rows"]) and aux["rows"][0]["country"] == "india")
+    if t8 and indian and t8["level"] not in (L_UNRES, L_TRIG):
         return result(r, item, t8["level"], value="no upstream land-border layer", srcs=aux["srcs"], review=review,
-                      note="No upstream land-border layer found; the largest holders are Indian (test 8).")
+                      note="No upstream land-border layer found; the promoters / largest holders are Indian (test 8).")
     return result(r, item, L_UNRES, review=review, note="No upstream layer information found, and test 8 does not show Indian top holders.")
 
 
@@ -511,7 +591,39 @@ def ev_control(ctx: Ctx, item: dict) -> dict:
     note = f"{len(bor)} of {len(known)} directors with a known nationality are from land-border countries; nobody land-border was found appointing the board." if known else "Control rights checked; director nationality not found."
     if dropped:
         note += f" {dropped} nationality row(s) ignored: not from the company's own board page or an exchange filing, or inferred."
+    indian = [(c, e) for c, e in appoint if c == "india"]
+    if indian:  # control.appointer_country decides: say who controls the board, not how many nationalities are known
+        who = _chair_line(" ".join(f"{e.evidence_excerpt or ''}" for _c, e in indian))
+        head = "Board controlled by Indian promoters" + (f" ({who})" if who else "")
+        t8, aux = ctx.results.get(8), ctx.aux.get(8)
+        if t8 and aux and aux.get("promoters") == "india" and t8["level"] not in (L_UNRES, L_TRIG):
+            # (a) test 8 says the promoters are Indian and (b) a board page or exchange filing names a promoter as Chairman/MD: both are cited
+            board = [e for e in ctx.findings if usable(e) and e.source_url and (_chair_line(f"{e.evidence_excerpt or ''} {e.observed_value or ''}"))
+                     and make_src(r, e).cls in (GOV, OFFLINE)]
+            if board or any(_chair_line(f"{e.evidence_excerpt or ''}") for _c, e in indian):
+                bsrc = [make_src(r, e) for e in board] or [make_src(r, e) for _c, e in indian]
+                who = who or _chair_line(" ".join(f"{e.evidence_excerpt or ''} {e.observed_value or ''}" for e in board))
+                head = "Board controlled by Indian promoters" + (f" ({who})" if who else "")
+                return result(r, item, t8["level"], value=head, srcs=aux["srcs"][:3] + bsrc, note=head + ".")
+        note = head + "." + (f" {dropped} nationality row(s) ignored (not from the company's own board page or an exchange filing, or inferred)." if dropped else "")
+        return result(r, item, group_level(srcs, r), value=head, srcs=srcs, note=note)
     return result(r, item, group_level(srcs, r), value=f"{len(known)} nationalities known", srcs=srcs, note=note)
+
+
+_ROLE = r"(Executive Chairman|Non-Executive Chairman|Chairman and Managing Director|Chairman|Managing Director)"
+_NAME = r"((?:[A-Z][\w.'-]*\s+){0,3}[A-Z][\w.'-]*)"
+
+
+def _chair_line(text: str) -> str | None:
+    """"Executive Chairman: <name>" read from the cited excerpts ("Mr. Sunil Vachani (KMP) Executive Chairman", "Executive Chairman Sunil Vachani")."""
+    m = re.search(r"(?:Mr\.?|Ms\.?|Mrs\.?|Dr\.?|Shri|Smt\.?)\s+" + _NAME + r"\s*(?:\([^)]{0,20}\))?[\s,:-]*" + _ROLE, text)
+    if m:
+        return f"{m.group(2)}: {m.group(1).strip()}"
+    m = re.search(_NAME + r"\s+(?:is|was|as)\s+(?:listed\s+as\s+|the\s+)?" + _ROLE, text)  # "Sunil Vachani is listed as Chairman"
+    if m:
+        return f"{m.group(2)}: {m.group(1).strip()}"
+    m = re.search(_ROLE + r"[\s,:-]+(?:Mr\.?|Ms\.?|Mrs\.?|Dr\.?|Shri|Smt\.?)?\s*" + _NAME, text)
+    return f"{m.group(1)}: {m.group(2).strip()}" if m else None
 
 
 def _nature(rules: Rules, v: str) -> str | None:
@@ -830,6 +942,9 @@ def ev_directors(ctx: Ctx, item: dict) -> dict:
 
 
 # ------------------------------------------------------------------ business, digital, social
+_GSTIN_RE = re.compile(r"\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b")
+
+
 def third_party(rules: Rules, url: str | None) -> bool:
     """True for a registry, aggregator or marketplace page (listed in source_classes.json); the company's own site is not on those lists."""
     host = _host(url)
@@ -872,6 +987,17 @@ def ev_presence(ctx: Ctx, item: dict, *, na_if_b2b: bool = False, store: bool = 
     Contact details seen only on a third-party page need two independent domains."""
     r = ctx.rules
     evs = [e for e in ctx.pick(item) if usable(e)]
+    note_extra = ""
+    if store:  # a marketplace page that prints a GSTIN of ANOTHER PAN is another company with a similar name: it is not this company's store
+        pans = {k[2:12] for k in gst_view(ctx).gstins} | {fv.norm_id(e.observed_value) for e in ctx.findings if e.field_name == "applicant.pan" and usable(e)}
+        keep = []
+        for e in evs:
+            seen = {m[2:12] for m in _GSTIN_RE.findall(f"{e.observed_value} {e.evidence_excerpt or ''}".upper())}
+            if pans and seen and not (seen & pans):
+                note_extra = f" {e.source_url and fv.domain(e.source_url)} shows a GSTIN of another PAN: not this company, ignored."
+                continue
+            keep.append(e)
+        evs = keep
     srcs = [make_src(r, e) for e in evs]
     if not srcs:
         if na_if_b2b:
@@ -880,7 +1006,7 @@ def ev_presence(ctx: Ctx, item: dict, *, na_if_b2b: bool = False, store: bool = 
                 return not_applicable(r, item, "No listing, and the business is B2B contract manufacturing: marketplace presence is not expected.")
         return unresolved(r, item, "Not found: " + item.get("unresolved_when", "") + ".")
     lvl = L_AGREE if store or first_party(r, srcs) else group_level(srcs, r)
-    return result(r, item, lvl, value="; ".join(dict.fromkeys(s.value[:80] for s in srcs))[:240], srcs=srcs, note=f"Found on {', '.join(sorted({s.domain for s in srcs}))}.")
+    return result(r, item, lvl, value="; ".join(dict.fromkeys(s.value[:80] for s in srcs))[:240], srcs=srcs, note=f"Found on {', '.join(sorted({s.domain for s in srcs}))}." + note_extra)
 
 
 def ev_marketplace(ctx: Ctx, item: dict) -> dict:
@@ -915,7 +1041,7 @@ EVALUATORS = {"country": ev_country, "agent": ev_agent, "individual": ev_individ
               "cin_decode": ev_cin_decode, "cin_public": ev_cin_public, "registered_name": ev_name, "status": ev_status, "value": ev_value,
               "gst_registrations": ev_gst_reg, "gst_status": ev_gst_status, "pan": ev_pan, "directors": ev_directors, "website": ev_website,
               "presence": ev_presence, "marketplace": ev_marketplace, "social": ev_social, "news": ev_news}
-DEFERRED = ("layers", "senior_official", "declaration")  # need other tests' results
+DEFERRED = ("layers", "senior_official", "declaration", "control")  # need other tests' results
 
 
 def evaluate_tests(rules: Rules, findings: list[Evidence], cin: str, name: str) -> dict[int, dict]:

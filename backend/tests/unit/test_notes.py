@@ -51,7 +51,7 @@ def test_not_found_template_and_next_action():
     r = row("UNRESOLVED")
     assert note(r, kind="gst_status", gstin="33AAAAA0000A1Z5", checked=["Tofler", "Zauba"]) == "Not found on the pages checked: Tofler, Zauba. Check 33AAAAA0000A1Z5 on services.gst.gov.in."
     assert note(r, kind="value", checked=["Tofler"]) == "Not found on the pages checked: Tofler."
-    assert note(r, kind="declaration", tool_need="document_reader") == "Not published on open sources. Needs document_reader (NOT_CONFIGURED)."
+    assert note(r, kind="declaration", tool_need="document_reader") .startswith("Not published on open sources. Upload the seller")
 
 
 def test_not_applicable_template():

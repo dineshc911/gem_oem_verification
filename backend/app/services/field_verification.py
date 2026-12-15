@@ -120,7 +120,12 @@ def same(field: str, a: str, b: str) -> bool:
         return True
     if field in ("company.registered_address", "website.address"):
         pa, pb = pin_of(a), pin_of(b)
-        return bool(pa and pa == pb and fuzz.token_set_ratio(a, b) >= 80)
+        if not (pa and pa == pb):
+            return False
+        # same PIN and either similar words, or the same plot / house numbers (one source adds the district or state code: "GAUTAM BUDDHA NAGAR", "IN-UP")
+        nums = lambda t: {w for w in t.split() if any(c.isdigit() for c in w) and w != pa}  # noqa: E731
+        na, nb = nums(a), nums(b)
+        return fuzz.token_set_ratio(a, b) >= 80 or (bool(na) and na == nb and fuzz.partial_token_set_ratio(a, b) >= 70)
     return False
 
 

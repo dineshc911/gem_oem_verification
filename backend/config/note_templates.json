@@ -12,7 +12,8 @@
     "UNRESOLVED": "Not found on the pages checked{checked}.{next_action}",
     "NOT_APPLICABLE": "Not applicable: {reason}.",
     "TRIGGERED": "{finding} ({source}). {flag_reason}: officer review required.",
-    "UNRESOLVED_TOOL": "Not published on open sources. Needs {tools} (NOT_CONFIGURED)."
+    "UNRESOLVED_TOOL": "Not published on open sources. Needs {tools} (NOT_CONFIGURED).",
+    "UNRESOLVED_ANNEXURE": "Not published on open sources. Upload the seller's Annexure III from the GeM bid and compare it with tests 1-12."
   },
   "badge": {
     "PUBLIC_AGREE": "Verified ({n})",

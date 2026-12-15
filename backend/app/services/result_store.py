@@ -2,7 +2,8 @@
 
     data/findings/<CIN>/<YYYY-MM-DD>.json
 
-Findings younger than FINDINGS_TTL_DAYS (default 30) are reused, and only the tests that are still unresolved are researched again. Nothing secret is stored.
+The findings/ files are for inspection only. The fact_cache/ files (A5) ARE reused inside their window (shareholding and rating 90 days, GLEIF, registry
+and website 30, news 7) unless the run is a Refresh. Nothing secret is stored.
 """
 from __future__ import annotations
 
@@ -57,3 +58,33 @@ def load_recent(data_dir: Path, cin: str, ttl_days: int, now: datetime | None = 
                 seen.add(key)
                 out.append(e)
     return out
+
+
+# ---------------------------------------------------------------- A5: per-CIN fact cache (a re-run inside the window makes no paid call for those facts)
+TTL_DAYS = {"shareholding": 90, "rating": 90, "gleif": 30, "registry": 30, "website": 30, "news": 7}
+
+
+def _cache_file(data_dir: Path, cin: str, group: str) -> Path:
+    return Path(data_dir) / "fact_cache" / (cin or "unknown").strip().upper() / f"{group}.json"
+
+
+def cache_put(data_dir: Path, cin: str, group: str, findings: list[Evidence]) -> None:
+    """Keep the validated findings of one fact group (only non-empty, usable ones: an empty or failed result is never cached)."""
+    keep = [e for e in findings if e.access_status.value in ("ACCESSIBLE", "SEARCH_SNIPPET_ONLY") and e.observed_value not in (None, "", [])]
+    if not cin or group not in TTL_DAYS or not keep:
+        return
+    p = _cache_file(data_dir, cin, group)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"saved_at": datetime.now(timezone.utc).isoformat(), "findings": [e.model_dump(mode="json") for e in keep]}, default=str), encoding="utf-8")
+
+
+def cache_get(data_dir: Path, cin: str, group: str, now: datetime | None = None) -> list[Evidence]:
+    p = _cache_file(data_dir, cin, group)
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+        saved = datetime.fromisoformat(d["saved_at"])
+        if (now or datetime.now(timezone.utc)) - saved > timedelta(days=TTL_DAYS.get(group, 0)):
+            return []
+        return [Evidence.model_validate(r) for r in d["findings"]]
+    except Exception:  # noqa: BLE001 - a missing or stale cache file is a miss
+        return []

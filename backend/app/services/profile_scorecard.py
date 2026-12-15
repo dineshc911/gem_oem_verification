@@ -10,6 +10,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
+from ..agents.keys import AGENT_TESTS
 from ..schemas.evidence import Evidence, VerificationStatus
 from . import note_writer
 from . import oem_scoring as oem
@@ -121,8 +122,14 @@ def apply_ai_scores(profile: dict, obj) -> int:
 def notes_payload(profile: dict) -> list[dict]:
     """Rows handed to the notes agent: what each row checks, what was found and which sites were cited. The model only explains."""
     rows = []
+    others = [{"no": it["no"], "label": it["label"], "status": it["status"], "value": str(it.get("value") or "")[:80]}
+              for sec in profile["sections"] if sec["id"] == "dir" for it in sec["items"] if it.get("kind") != "declaration"]
     for sec in profile["sections"]:
         for it in sec["items"]:
+            if it.get("kind") == "declaration" and not it.get("citations"):  # Annexure III: no source to cite, so the AI writes the whole note from the other land-border results
+                rows.append({"id": it["id"], "label": it["label"], "check": it.get("check", ""), "status": it["status"], "annexure_note": True,
+                             "current_note": it.get("notes", ""), "land_border_results": others})
+                continue
             if not it.get("citations"):
                 continue
             rows.append({"id": it["id"], "label": it["label"], "check": it.get("check", ""), "status": it["status"], "level": it.get("level_label"),
@@ -144,6 +151,13 @@ def apply_ai_notes(profile: dict, obj) -> int:
     for sec in profile["sections"]:
         for it in sec["items"]:
             text = notes.get(it["id"])
+            if it.get("kind") == "declaration" and not it.get("citations") and isinstance(text, str):
+                text = re.sub(r"\s+", " ", text).strip()
+                if text and "\n" not in text and len(text.split()) <= tpl["max_words"] and not re.search(r"NOT_CONFIGURED|document_reader", text):
+                    it["template_note"], it["ai_note"] = it.get("notes", ""), text
+                    it["notes"], it["notes_source"], it["note_tag"] = text, "ai", tpl["tags"]["ai"]
+                    n += 1
+                continue
             if not isinstance(text, str) or not it.get("citations"):
                 continue
             text = re.sub(r"\s+", " ", text).strip()
@@ -156,7 +170,7 @@ def apply_ai_notes(profile: dict, obj) -> int:
     return n
 
 
-def compute(cfg: dict, evidence: list[Evidence], rules: list, form: dict, ownership: dict, border: set[str]) -> dict:
+def compute(cfg: dict, evidence: list[Evidence], rules: list, form: dict, ownership: dict, border: set[str], searched: dict[str, list[str]] | None = None) -> dict:
     """Score the 28 tests from the findings. `rules` (the older T1-T8 results) is not used for the score; it stays for the land-border map."""
     from ..clients import tool_slots
     from ..config import get_settings
@@ -167,9 +181,11 @@ def compute(cfg: dict, evidence: list[Evidence], rules: list, form: dict, owners
     r_rules, by_no = res["rules"], {t["no"]: t for t in res["tests"]}
     tools = tool_slots.status(get_settings())
     checked = note_writer.checked_sites(cfg_dir, evidence)
+    agent_of = {no: a for a, nos in AGENT_TESTS.items() for no in nos}
+    searched = searched or {}
     sections, covered, mx_all = [], 0.0, 0.0
     for sec in cfg["sections"]:
-        items = [_item(by_no[it["no"]], r_rules.items[it["no"]], r_rules, tools, cfg_dir, cin, app.get("gstin") or "", checked) for it in sec["items"]]
+        items = [_item(by_no[it["no"]], r_rules.items[it["no"]], r_rules, tools, cfg_dir, cin, app.get("gstin") or "", searched.get(agent_of.get(it["no"], ""), checked) if searched else checked) for it in sec["items"]]
         mx = sum(i["weight"] for i in items)
         sections.append({"id": sec["id"], "title": sec["title"], "subtitle": sec.get("subtitle", ""), "short": sec.get("short"), "agents": sec.get("agents", []),
                          "score": round(sum(i["earned"] for i in items), 2), "max": mx, "items": items})

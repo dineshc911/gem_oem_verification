@@ -48,7 +48,10 @@
     "probe42": "PUBLIC",
     "rdap": "PUBLIC",
     "registry_pages": "PUBLIC",
-    "identifier_check": "OFFLINE"
+    "identifier_check": "OFFLINE",
+    "screener": "PUBLIC",
+    "nse_shp": "GOVERNMENT",
+    "equitymaster": "PUBLIC"
   },
   "seller_declaration_source_types": [
     "seller_declaration",

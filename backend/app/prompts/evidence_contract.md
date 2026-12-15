@@ -13,7 +13,7 @@ applicant.country, applicant.name, applicant.cin, applicant.gstin, applicant.pan
 company.business_activity, company.directors, director.din:<Full Name>, director.nationality:<Full Name>,
 parent.country (country of the holding company; observed_value "none" when a source states there is no holding company), parent.name,
 ultimate_parent.country, layer.country:<Entity> (every controlling layer above the company), pn3.country,
-holder.pct:<Holder>@<Held company> (observed_value = the percentage, e.g. 26.5; <Holder> is a named holder of 5% or more, or one shareholding category: promoters, fii_fpi, mutual_funds, other_dii, retail_and_others), holder.country:<Holder> (country of an entity, nationality of a person),
+holder.pct:<Holder>@<Held company> (observed_value = the percentage, e.g. 26.5; <Holder> is a named holder of 5% or more, or one shareholding category: promoters, fii_fpi, mutual_funds, other_dii, dii_total, government, retail_and_others; report every row of the pattern so the total is about 100%, including "Others"), holder.country:<Holder> (country of an entity, nationality of a person),
 control.appointer_country, senior_official.nationality, sbo.nationality:<Name>, consortium.member_country:<Member>,
 business.nature (manufacturer or trader, with the evidence), goods.origin_country, import.finished_goods_country, declaration.land_border, dpiit.registration,
 gst.registrations, gst.status (one "<GSTIN> <Active|Cancelled|Suspended>" per line), website.official, website.contact, website.address,

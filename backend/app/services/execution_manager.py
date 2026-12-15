@@ -37,7 +37,7 @@ class ExecutionManager:
                  hub: EventHub, audit: Audit):
         self.cfg, self.s, self.apps, self.results, self.hub, self.audit = settings, storage, apps, results, hub, audit
         self._tasks: dict[str, asyncio.Task] = {}
-        self.fresh: set[str] = set()  # application ids whose next run bypasses the Claude local cache and the stored findings
+        self.fresh: set[str] = set()  # application ids whose next run bypasses the Claude local cache
         self._active: dict[str, str] = {}  # application_id -> run_id (idempotency)
         self._keys: dict[str, str] = {}  # (app, idempotency key) -> run_id
         self.llm_runner = None  # set lazily in live mode
@@ -121,7 +121,7 @@ class ExecutionManager:
             if mode == "LIVE":
                 from ..agents.runner import run_research
                 # Levels 1 and 2: free public sources (search + fetch, citations) and deeper validation, done by the research agents.
-                run_cfg = self.cfg.model_copy(update={"findings_reuse": False, "claude_local_cache": False}) if app_id in self.fresh else self.cfg
+                run_cfg = self.cfg.model_copy(update={"claude_local_cache": False, "refresh_cache": True}) if app_id in self.fresh else self.cfg
                 research = await run_research(run_cfg, app_id, run_id, form, emit)
                 u = research.get("usage", {})
                 emit("cache.report", f"Claude local cache: {u.get('local_cache_hits', 0)} hit(s) of {u.get('claude_calls', 0) + u.get('local_cache_hits', 0)} call(s); "
@@ -153,6 +153,9 @@ class ExecutionManager:
                               {"mode": mode, "agents": research["agents"], "usage": research.get("usage", {})})
             out = verification_service.compute(application_id=app_id, run_id=run_id, form=form, evidence=evidence, tasks=[],
                                                cfg_dir=self.cfg.config_dir, mode=mode)
+            u = research.get("usage", {}) or {}
+            out["profile"]["usage"] = {k: u.get(k) for k in ("prompt_tokens", "output_tokens", "cache_write_tokens", "cache_read_tokens", "web_searches", "web_fetches",
+                                                              "estimated_cost_usd", "cost_by_agent_usd", "claude_calls", "local_cache_hits")}  # the run's cost, for the UI footer
             from ..utils.identifiers import decode_cin, entity_type_conflict
             if conflict := entity_type_conflict(form["applicant"].get("name") or "", decode_cin(form["applicant"].get("cin") or "")):
                 out["profile"]["flags"].append({"item": "entity_type", "severity": "review", "message": conflict})  # recorded, the input is unchanged

@@ -1,0 +1,184 @@
+<section id="shareholding" class="card card-large">
+      <div class="flex flex-space-between flex-wrap margin-bottom-8 flex-align-center">
+  <div>
+    <h2 class="margin-0">Shareholding Pattern</h2>
+    <p class="sub">Numbers in percentages</p>
+  </div>
+  <div class="flex">
+    <div class="options small margin-0">
+      <button onclick="Utils.setActiveTab(event)"
+              class="active"
+              data-tab-id="quarterly-shp"
+              type="button">Quarterly</button>
+      <button onclick="Utils.setActiveTab(event)"
+              data-tab-id="yearly-shp"
+              type="button">Yearly</button>
+    </div>
+    
+      <div class="text-align-center margin-left-12">
+        <button type="button"
+                class="button-secondary button-small"
+                onclick="Modal.openInModal(event)"
+                data-title="Dixon Technolog. trades"
+                data-url="/trades/company-1274137/">Trades</button>
+        
+      </div>
+    
+  </div>
+</div>
+
+<div id="quarterly-shp">
+
+  <div class="responsive-holder fill-card-width">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th class="text"></th>
+          <th data-date-key="2023-12-31">Dec 2023</th><th data-date-key="2024-03-31">Mar 2024</th><th data-date-key="2024-06-30">Jun 2024</th><th data-date-key="2024-09-30">Sep 2024</th><th data-date-key="2024-12-31">Dec 2024</th><th data-date-key="2025-03-31">Mar 2025</th><th data-date-key="2025-06-30">Jun 2025</th><th data-date-key="2025-09-30">Sep 2025</th><th data-date-key="2025-12-31">Dec 2025</th><th data-date-key="2026-03-31">Mar 2026</th><th data-date-key="2026-06-30">Jun 2026</th><th data-date-key="2026-09-30">Sep 2026</th>
+        </tr>
+      </thead>
+      <tbody>
+        
+          <tr class="stripe">
+            <td class="text">
+              <button class="button-plain plausible-event-name=View+Shareholders plausible-event-user=unregistered plausible-event-classification=promoters plausible-event-period=quarterly"
+                      onclick="Company.showShareholders('promoters', 'quarterly', this)">
+                Promoters&nbsp;<span class="blue-icon">+</span>
+              </button>
+            </td>
+            
+              <td>33.63%</td>
+            
+              <td>33.44%</td>
+            
+              <td>33.24%</td>
+            
+              <td>32.89%</td>
+            
+              <td>32.42%</td>
+            
+              <td>32.27%</td>
+            
+              <td>28.95%</td>
+            
+              <td>28.92%</td>
+            
+              <td>28.83%</td>
+            
+              <td>28.69%</td>
+            
+              <td>28.55%</td>
+            
+              <td>28.50%</td>
+            
+          </tr>
+        
+          <tr class="">
+            <td class="text">
+              <button class="button-plain plausible-event-name=View+Shareholders plausible-event-user=unregistered plausible-event-classification=foreign_institutions plausible-event-period=quarterly"
+                      onclick="Company.showShareholders('foreign_institutions', 'quarterly', this)">
+                FIIs&nbsp;<span class="blue-icon">+</span>
+              </button>
+            </td>
+            
+              <td>17.41%</td>
+            
+              <td>17.85%</td>
+            
+              <td>19.33%</td>
+            
+              <td>22.69%</td>
+            
+              <td>23.22%</td>
+            
+              <td>21.81%</td>
+            
+              <td>20.55%</td>
+            
+              <td>20.69%</td>
+            
+              <td>18.68%</td>
+            
+              <td>18.30%</td>
+            
+              <td>17.87%</td>
+            
+              <td>18.96%</td>
+            
+          </tr>
+        
+          <tr class="stripe">
+            <td class="text">
+              <button class="button-plain plausible-event-name=View+Shareholders plausible-event-user=unregistered plausible-event-classification=domestic_institutions plausible-event-period=quarterly"
+                      onclick="Company.showShareholders('domestic_institutions', 'quarterly', this)">
+                DIIs&nbsp;<span class="blue-icon">+</span>
+              </button>
+            </td>
+            
+              <td>26.39%</td>
+            
+              <td>27.01%</td>
+            
+              <td>26.08%</td>
+            
+              <td>23.14%</td>
+            
+              <td>22.61%</td>
+            
+              <td>23.07%</td>
+            
+              <td>26.68%</td>
+            
+              <td>28.93%</td>
+            
+              <td>29.06%</td>
+            
+              <td>28.14%</td>
+            
+              <td>28.38%</td>
+            
+              <td>28.72%</td>
+            
+          </tr>
+        
+          <tr class="">
+            <td class="text">
+              <button class="button-plain plausible-event-name=View+Shareholders plausible-event-user=unregistered plausible-event-classification=public plausible-event-period=quarterly"
+                      onclick="Company.showShareholders('public', 'quarterly', this)">
+                Public&nbsp;<span class="blue-icon">+</span>
+              </button>
+            </td>
+            
+              <td>22.58%</td>
+            
+              <td>21.71%</td>
+            
+              <td>21.34%</td>
+            
+              <td>21.27%</td>
+            
+              <td>21.73%</td>
+            
+              <td>22.86%</td>
+            
+              <td>23.81%</td>
+            
+              <td>21.45%</td>
+            
+              <td>23.43%</td>
+            
+              <td>24.87%</td>
+            
+              <td>25.20%</td>
+            
+              <td>23.83%</td>
+            
+          </tr>
+        
+        <tr class="sub">
+          <td class="text">No. of Shareholders</td>
+          <td>2,67,536</td><td>2,52,843</td><td>2,67,314</td><td>2,85,363</td><td>3,20,193</td><td>3,75,630</td><td>4,08,369</td><td>3,41,162</td><td>4,05,075</td><td>4,70,326</td><td>4,70,189</td><td>4,23,375</td>
+        </tr>
+      </tbody>
+    </table>
+</div></section>

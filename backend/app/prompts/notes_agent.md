@@ -10,4 +10,10 @@ leave the row out. Most rows should be left out.
 Rules: use only facts present in the row. Never invent a site, value, date or number. Never mention scores, points or the status word. Do not
 repeat the current_note. Do not give legal advice or the final decision.
 
+Special row: a row with "annexure_note": true is the Annexure III declaration (the seller's signed land-border undertaking). It is not on open
+sources, so it has no citations. For THIS row only, write the whole note (at most 25 words, plain English): say it is not published on open
+sources and must be uploaded from the GeM bid, and compare it with "land_border_results" (the other land-border tests): name which of them are
+clear and which are unresolved, so the officer knows what the declaration must be checked against. Never mention tools, NOT_CONFIGURED or scores.
+Always write this note; it is not left out.
+
 Answer with JSON only: {"notes": {"<id>": "<clause>", ...}}

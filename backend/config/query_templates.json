@@ -1,0 +1,34 @@
+{
+ "_note": "B4: query templates, used only for facts still missing. Never: transfer-of-technology queries, DPIIT FDI statistics, or a CIN + shareholding query.",
+ "parent": [
+  "\"{name}\" \"wholly owned subsidiary\"",
+  "\"{name}\" \"holding company\"",
+  "\"{name}\" \"ultimate holding company\""
+ ],
+ "shareholding_unlisted": [
+  "site:{company_domain} \"annual return\"",
+  "\"{name}\" \"shareholding pattern\"",
+  "\"{name}\" \"major shareholders\""
+ ],
+ "parent_upward": [
+  "\"{parent}\" annual report subsidiaries",
+  "\"{parent}\" \"major shareholders\""
+ ],
+ "parent_upward_only_for": "listed foreign parent",
+ "land_border_links": [
+  "\"{name}\" stake acquisition",
+  "\"{name}\" foreign joint venture"
+ ],
+ "land_border_links_rule": "every result needs a direction (upstream | downstream)",
+ "dpiit": [
+  "\"{name}\" DPIIT registration procurement"
+ ],
+ "dpiit_only_when": "a land-border upstream edge exists",
+ "rating_rationale": [
+  "\"{name}\" rating rationale (site:icra.in OR site:careratings.com OR site:crisilratings.com OR site:acuite.in OR site:indiaratings.co.in)"
+ ],
+ "rating_rationale_fallback": [
+  "site:icra.in \"{name}\" rationale",
+  "site:careratings.com \"{name}\" rationale"
+ ]
+}

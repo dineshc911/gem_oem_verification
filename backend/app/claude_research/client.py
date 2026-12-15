@@ -69,7 +69,17 @@ def _walk_urls(obj, out: set[str]) -> None:
 def _tool_inputs(content, res) -> None:
     """Record the web_search queries and web_fetch URLs the model asked for (server_tool_use blocks), for the run's event log."""
     for b in content or []:
-        d = b if isinstance(b, dict) else (b.model_dump(mode="json") if hasattr(b, "model_dump") else {})
+        if isinstance(b, dict):
+            d = b
+        elif hasattr(b, "model_dump"):
+            try:
+                d = b.model_dump(mode="json")
+            except TypeError:
+                d = b.model_dump()
+        else:
+            d = {}
+        if not isinstance(d, dict):
+            continue
         if d.get("type") != "server_tool_use":
             continue
         inp = d.get("input") or {}
@@ -139,13 +149,13 @@ class ClaudeResearch:
         return self._client
 
     # ------------------------------------------------------------------ request pieces
-    def web_tools(self) -> list[dict]:
+    def web_tools(self, searches: int | None = None, fetches: int | None = None) -> list[dict]:
         s = self.s
-        search = {"type": "web_search_20260318", "name": "web_search", "max_uses": s.claude_max_searches_per_agent,
+        search = {"type": "web_search_20260318", "name": "web_search", "max_uses": searches if searches is not None else s.claude_max_searches_per_agent,
                   "user_location": {"type": "approximate", "country": "IN"}}
-        fetch = {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": s.claude_max_fetches_per_agent,
+        fetch = {"type": "web_fetch_20260318", "name": "web_fetch", "max_uses": fetches if fetches is not None else s.claude_max_fetches_per_agent,
                  "max_content_tokens": s.claude_fetch_max_content_tokens, "blocked_domains": FETCH_BLOCKED}
-        return [search, fetch]
+        return [search] if fetches == 0 else [search, fetch]
 
     def _base(self, model: str, effort: str, system: str, max_tokens: int) -> dict:
         return {"model": model, "max_tokens": max_tokens, "output_config": {"effort": effort},
@@ -194,18 +204,21 @@ class ClaudeResearch:
 
     # ------------------------------------------------------------------ research (web search + web fetch)
     async def research(self, *, system: str, user: str, agent: str, app_id: str | None = None, run_id: str | None = None,
-                       on_turn=None) -> ResearchResult:
+                       on_turn=None, valid=None, max_searches: int | None = None, max_fetches: int | None = None) -> ResearchResult:
         s = self.s
         model = s.claude_research_model
         ckey = self._cache_key("research", model, agent, system, user)
         hit = self._cache_get(ckey)
+        if hit and valid and not valid(hit.get("text", "")):
+            hit = None  # a cached answer that is not valid findings JSON is never replayed
         if hit:
             await self.tlog.arecord({"application_id": app_id, "run_id": run_id, "agent": agent, "purpose": "research", "model": model, "turn": 0,
                                      "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "stop_reason": "local_cache", "local_cache_hit": "yes"})
             return ResearchResult(text=hit["text"], urls=set(hit["urls"]), from_cache=True, stop_reason="local_cache", queries=hit.get("queries", []), fetched=hit.get("fetched", []))
         res = ResearchResult()
-        kw = {**self._base(model, s.claude_research_effort, system, s.claude_max_tokens), "tools": self.web_tools()}
+        kw = {**self._base(model, s.claude_research_effort, system, s.claude_max_tokens), "tools": self.web_tools(max_searches, max_fetches)}
         messages = [{"role": "user", "content": user}]
+        repaired = False
         for turn in range(1, s.claude_max_continuations + 2):
             if self.over_budget():  # the run's cost ceiling was reached (by this or another agent): no further API call
                 raise ClaudeError("COST_CEILING")
@@ -229,10 +242,19 @@ class ClaudeResearch:
             if msg.stop_reason == "max_tokens":  # the JSON answer was cut off: raise CLAUDE_MAX_TOKENS or lower CLAUDE_RESEARCH_EFFORT
                 raise ClaudeError("MAX_TOKENS")
             res.text = final_text(msg.content)
+            if valid and not valid(res.text):
+                alt = "".join(getattr(b, "text", "") for b in msg.content if getattr(b, "type", "") == "text")  # the JSON may sit in an earlier text block
+                if valid(alt):
+                    res.text = alt
+                elif not repaired:  # one bounded repair turn: ask for the JSON object alone, from what the model already read
+                    repaired = True
+                    messages.append({"role": "assistant", "content": msg.content})
+                    messages.append({"role": "user", "content": "Your last reply was not the JSON object. Reply now with ONLY the JSON object {\"findings\": [...]} built from the pages you already read. No other text."})
+                    continue
             break
         if not res.text:
             raise ClaudeError("EMPTY_ANSWER" if res.stop_reason != "pause_turn" else "CONTINUATION_LIMIT")
-        if res.stop_reason == "end_turn":  # a truncated (max_tokens) answer is not cached
+        if res.stop_reason == "end_turn" and (not valid or valid(res.text)):  # a truncated or invalid answer is not cached
             self._cache_put(ckey, {"text": res.text, "urls": sorted(res.urls), "queries": res.queries, "fetched": res.fetched})
         return res
 
