@@ -14,9 +14,15 @@ export async function startVerification(body: StartBody): Promise<StartResponse>
   const r = await fetch(`${API}/ui/verifications`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
-  const res = await r.json();
-  if (!r.ok) throw new Error((res as ErrorBody).error?.message || `HTTP ${r.status}`);
-  return res;
+  let res: unknown = null;
+  try { res = await r.json(); } catch { /* not JSON: a gateway or timeout page */ }
+  if (!r.ok || res === null) {
+    const msg = (res as ErrorBody | null)?.error?.message;
+    throw new Error(msg || (r.status === 504 || r.status === 502 || r.status === 408
+      ? 'The server took too long and stopped the request (HTTP ' + r.status + '). The verification may need a longer function time limit.'
+      : `The server returned an unexpected answer (HTTP ${r.status}).`));
+  }
+  return res as StartResponse;
 }
 
 export async function getStatus(appId: string): Promise<StatusResponse> {

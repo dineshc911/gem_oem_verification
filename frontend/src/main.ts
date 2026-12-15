@@ -324,9 +324,12 @@ async function start(body: StartBody | null): Promise<void> {
   if (!body || busy || !cfg) return;
   busy = true;
   $('#formErr').classList.remove('show');
+  const btn = $<HTMLButtonElement>('#submitBtn'), label = btn.innerHTML;
+  btn.disabled = true; btn.textContent = 'Starting verification… this can take a minute or two';  // the server may answer only when the run is over
   let res;
   try { res = await api.startVerification(body); }
-  catch (e) { $('#formErr').textContent = (e as Error).message; $('#formErr').classList.add('show'); busy = false; return; }
+  catch (e) { $('#formErr').textContent = (e as Error).message; $('#formErr').classList.add('show'); busy = false; btn.disabled = false; btn.innerHTML = label; return; }
+  btn.disabled = false; btn.innerHTML = label;
   appId = res.application_id; finished = false; prov = {}; agentTools = {}; target = 0; shown = 0;
   agentStart = {}; agentDone = new Set(); clearInterval(watchdog); clearInterval(ticker);
   $('#gTag').textContent = 'PROVISIONAL';
